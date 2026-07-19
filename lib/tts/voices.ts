@@ -64,6 +64,23 @@ export function voicesForLanguage(
   return voices.filter((v) => v.language === language);
 }
 
+/**
+ * Auto-pick a voice for a detected language: a female voice for a warm letter
+ * reading if available, else the first in that language, falling back to
+ * English, then anything. Returns null only if the catalogue is empty.
+ */
+export function pickDefaultVoice(
+  voices: VoiceOption[],
+  language: Lang,
+): VoiceOption | null {
+  const inLang = voicesForLanguage(voices, language);
+  if (inLang.length > 0) {
+    return inLang.find((v) => v.gender === "female") ?? inLang[0];
+  }
+  const english = voicesForLanguage(voices, "en");
+  return english[0] ?? voices[0] ?? null;
+}
+
 export function voiceLabel(v: VoiceOption): string {
   const parts = [v.name];
   if (v.accent) parts.push(v.accent);

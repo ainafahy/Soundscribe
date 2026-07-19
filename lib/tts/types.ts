@@ -1,17 +1,12 @@
 /**
- * TTS engine abstraction.
- *
- * Two implementations live behind this interface:
- *   - KokoroEngine  — the existing in-browser kokoro-js voice (default, offline)
- *   - GradiumEngine — the Gradium voice API (opt-in, server-proxied)
- *
- * Both return audio as a Float32Array plus its sample rate, so the letter /
- * waveform / PDF pipeline stays engine-agnostic.
+ * TTS engine abstraction. The Gradium voice API is the sole engine; the
+ * interface is kept so the letter / waveform / PDF pipeline talks to audio as
+ * a Float32Array + sample rate rather than to a specific provider.
  */
 
-export type EngineId = "kokoro" | "gradium";
+export type EngineId = "gradium";
 
-/** Languages Gradium supports. Kokoro is English-only and ignores this. */
+/** Languages Gradium supports (auto-detected from the letter text). */
 export type Lang = "en" | "fr" | "de" | "es" | "pt";
 
 export const LANGUAGES: { value: Lang; label: string }[] = [
@@ -24,9 +19,8 @@ export const LANGUAGES: { value: Lang; label: string }[] = [
 
 export interface SynthRequest {
   text: string;
-  /** Gradium voice uid. Ignored by Kokoro. */
+  /** Gradium voice uid. */
   voiceId?: string;
-  /** Ignored by Kokoro (always English). */
   language?: Lang;
 }
 

@@ -382,3 +382,43 @@
   margin-top: 1rem;
 }
 
+/* ---------- Result bar: play voice · download · caption ---------- */
+
+.resultBar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.playBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.playIcon {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 8px solid var(--accent-deep);
+  margin-left: 1px;
+}
+
+.pauseIcon {
+  width: 8px;
+  height: 10px;
+  border-left: 3px solid var(--accent-deep);
+  border-right: 3px solid var(--accent-deep);
+}
+
+.voicedCaption {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-dim);
+}
+

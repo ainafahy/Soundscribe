@@ -34,7 +34,7 @@ export function gradiumFetch(
 
 /**
  * Map a Gradium `output_format` to its PCM sample rate (Hz). The letter
- * pipeline uses `pcm_24000` to match Kokoro's 24 kHz.
+ * pipeline requests `pcm_24000` (24 kHz mono).
  */
 export function sampleRateForFormat(format: string): number {
   switch (format) {

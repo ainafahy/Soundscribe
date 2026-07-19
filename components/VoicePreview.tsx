@@ -54,6 +54,10 @@ export default function VoicePreview({
   const [ttfa, setTtfa] = useState<number | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Last measured TTFA per engine, kept across toggles for live comparison.
+  const [results, setResults] = useState<
+    Partial<Record<EngineId, { ttfa: number; total: number }>>
+  >({});
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -61,6 +65,7 @@ export default function VoicePreview({
   const chunksRef = useRef<Float32Array[]>([]);
   const playCursorRef = useRef<number>(0);
   const runIdRef = useRef<number>(0);
+  const ttfaRef = useRef<number | null>(null);
 
   const trimmed = text.trim();
   const streaming = engineId === "gradium";
@@ -122,6 +127,7 @@ export default function VoicePreview({
     setTtfa(null);
     setTotal(null);
     setError(null);
+    ttfaRef.current = null;
     chunksRef.current = [];
 
     const engine = getEngine(engineId);
@@ -147,7 +153,8 @@ export default function VoicePreview({
         {
           onFirstAudio: (ms) => {
             if (runId !== runIdRef.current) return;
-            setTtfa(Math.round(ms));
+            ttfaRef.current = Math.round(ms);
+            setTtfa(ttfaRef.current);
           },
           onChunk: (chunk, sampleRate) => {
             if (runId !== runIdRef.current) return;
@@ -157,9 +164,16 @@ export default function VoicePreview({
           },
           onDone: (full, ms) => {
             if (runId !== runIdRef.current) return;
-            setTotal(Math.round(ms));
+            const totalMs = Math.round(ms);
+            setTotal(totalMs);
             setPhase("done");
             draw(full.audio);
+            if (ttfaRef.current !== null) {
+              setResults((r) => ({
+                ...r,
+                [engineId]: { ttfa: ttfaRef.current as number, total: totalMs },
+              }));
+            }
           },
           onError: (err) => {
             if (runId !== runIdRef.current) return;
@@ -187,6 +201,7 @@ export default function VoicePreview({
       schedule(audio, sampleRate);
       draw(audio);
       setPhase("done");
+      setResults((r) => ({ ...r, [engineId]: { ttfa: elapsed, total: elapsed } }));
     } catch (err) {
       if (runId !== runIdRef.current) return;
       setError(err instanceof Error ? err.message : "synthesis failed");
@@ -264,10 +279,25 @@ export default function VoicePreview({
         )}
       </div>
 
-      <div
-        className={`${styles.status}${phase === "error" ? ` ${styles.statusError}` : ""}`}
-      >
-        {statusLabel}
+      <div className={styles.footer}>
+        <div
+          className={`${styles.status}${phase === "error" ? ` ${styles.statusError}` : ""}`}
+        >
+          {statusLabel}
+        </div>
+
+        <div className={styles.compare} aria-label="time-to-first-audio comparison">
+          <span className={styles.compareLabel}>first audio</span>
+          {(["kokoro", "gradium"] as EngineId[]).map((id) => (
+            <span
+              key={id}
+              className={`${styles.compareItem}${id === engineId ? ` ${styles.compareItemActive}` : ""}`}
+            >
+              {id === "kokoro" ? "Kokoro" : "Gradium"}
+              <b>{results[id] ? `${results[id]!.ttfa} ms` : "—"}</b>
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );

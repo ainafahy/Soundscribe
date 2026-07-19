@@ -1,13 +1,23 @@
 /**
  * GradiumEngine — the Gradium voice API as a TTS engine.
  *
- * Phase 2: REST synthesis through the `/api/gradium/tts` server proxy (key
- * stays server-side), with in-memory caching. Streaming (`stream`) lands in
- * Phase 3.
+ * - `synthesize` — REST through the `/api/gradium/tts` proxy, in-memory cached.
+ * - `stream`     — token-authed browser WebSocket for progressive audio + TTFA.
+ *
+ * The key stays server-side in both paths (REST via the proxy, WS via a
+ * single-use token minted at `/api/gradium/token`).
  */
 
 import { gradiumSynthesizeRest } from "./gradiumRest";
-import type { Lang, SynthRequest, SynthResult, TTSEngine } from "./types";
+import { gradiumStream } from "./gradiumStream";
+import type {
+  Lang,
+  StreamCallbacks,
+  StreamHandle,
+  SynthRequest,
+  SynthResult,
+  TTSEngine,
+} from "./types";
 
 export const gradiumEngine: TTSEngine = {
   id: "gradium",
@@ -24,5 +34,16 @@ export const gradiumEngine: TTSEngine = {
       voiceId: req.voiceId ?? "",
       language: (req.language ?? "en") as Lang,
     });
+  },
+
+  stream(req: SynthRequest, cb: StreamCallbacks): StreamHandle {
+    return gradiumStream(
+      {
+        text: req.text,
+        voiceId: req.voiceId ?? "",
+        language: (req.language ?? "en") as Lang,
+      },
+      cb,
+    );
   },
 };

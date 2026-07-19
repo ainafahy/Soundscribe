@@ -10,6 +10,7 @@ import {
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PillGroup from "@/components/PillGroup";
+import VoicePreview from "@/components/VoicePreview";
 import {
   chunkAudioUniform,
   compressLongSilences,
@@ -648,6 +649,19 @@ export default function TextPage() {
                 )}
               </button>
             </div>
+
+            <VoicePreview
+              text={fields.text}
+              engineId={engineId}
+              voiceId={effectiveVoiceId}
+              language={language}
+              disabledReason={
+                engineId === "gradium" &&
+                (voiceStatus === "unconfigured" || voiceStatus === "error")
+                  ? "Gradium unavailable — pick Kokoro to preview"
+                  : null
+              }
+            />
 
             {tts.phase === "loading" && (
               <div className={styles.progress} aria-live="polite">

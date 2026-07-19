@@ -23,11 +23,10 @@ import {
   ROWS_OFF,
 } from "@/lib/letterConsts";
 import {
-  ensureTtsReady,
   subscribeTts,
-  ttsGenerate,
   type TtsStatus,
 } from "@/lib/ttsClient";
+import { DEFAULT_ENGINE, getEngine } from "@/lib/tts";
 import styles from "./text.module.css";
 
 interface Fields {
@@ -134,11 +133,11 @@ export default function TextPage() {
   const rows = useMemo(() => buildRows(fields), [fields]);
   const hasAny = rows.some((r) => !r.isSpace && r.text);
 
-  /** Synthesise (or fetch from cache) one field's audio. */
+  /** Synthesise (or fetch from cache) one field's audio via the active engine. */
   const synthesize = useCallback(async (text: string): Promise<Float32Array> => {
     const cached = audioCache.current.get(text);
     if (cached) return cached;
-    const { audio } = await ttsGenerate(text);
+    const { audio } = await getEngine(DEFAULT_ENGINE).synthesize({ text });
     audioCache.current.set(text, audio);
     return audio;
   }, []);
@@ -150,7 +149,7 @@ export default function TextPage() {
     }
     setIsGenerating(true);
     try {
-      await ensureTtsReady();
+      await getEngine(DEFAULT_ENGINE).ensureReady();
 
       // Duration-proportional row widths. Matches the Python reference
       // (matplotlib figsize = min(samples/SAMPLE_CONST, 1) * 7 inches at

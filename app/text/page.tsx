@@ -15,6 +15,7 @@ import {
   renderAudioRowCanvas,
   trimAudioSilence,
 } from "@/lib/audioWaveform";
+import { concatFloat32 } from "@/lib/tts/pcm";
 import { renderLetterPdfBlob, type LetterRow } from "@/lib/renderPdf";
 import {
   ADDR_OFF,
@@ -22,13 +23,8 @@ import {
   PAGE_W,
   ROWS_OFF,
 } from "@/lib/letterConsts";
-import { ttsEngine, LANGUAGES, type Lang } from "@/lib/tts";
-import { detectLanguage } from "@/lib/tts/detectLanguage";
-import {
-  fetchVoices,
-  pickDefaultVoice,
-  type VoiceOption,
-} from "@/lib/tts/voices";
+import { ttsEngine } from "@/lib/tts";
+import { fetchVoices, type VoiceOption } from "@/lib/tts/voices";
 import styles from "./text.module.css";
 
 interface Fields {
@@ -42,8 +38,16 @@ interface Fields {
 }
 
 const SAMPLE_RATE = 24000; // Gradium pcm_24000
-/** Silence inserted between fields when playing the whole letter aloud. */
+/** Silence between fields when playing the whole letter aloud. */
 const GAP_SAMPLES = Math.round(0.25 * SAMPLE_RATE);
+
+/** The voice every letter is spoken in. */
+const VOICE_ID = "T9_3eOYcaBcVDFcH";
+const VOICE_NAME_FALLBACK = "Aïna";
+
+/** Gradium caps concurrent synthesis sessions; the REST fallback pool stays
+ * under it. */
+const SYNTH_CONCURRENCY = 2;
 
 const DEFAULTS: Fields = {
   address1: "Aïna Fahy",
@@ -91,13 +95,80 @@ function buildRows(fields: Fields): RowSpec[] {
   return rows;
 }
 
-const LANG_LABEL: Record<Lang, string> = LANGUAGES.reduce(
-  (acc, l) => {
-    acc[l.value] = l.label;
-    return acc;
-  },
-  {} as Record<Lang, string>,
-);
+/**
+ * Turn per-field audio into the PDF's waveform rows plus one concatenated
+ * playback buffer. Pure — shared by the streaming and REST paths.
+ */
+function buildLetterRows(
+  rows: RowSpec[],
+  audioByRow: Map<RowSpec, Float32Array>,
+): { letterRows: Array<LetterRow | null>; playback: Float32Array } {
+  const PX_PER_SECOND = 450;
+  const RIGHT_MARGIN_PX = 100;
+  const rowHeightPx = 100;
+
+  const letterRows: Array<LetterRow | null> = [];
+  const speech: Float32Array[] = [];
+
+  for (const row of rows) {
+    const rawAudio = row.isSpace || !row.text ? undefined : audioByRow.get(row);
+    if (!rawAudio) {
+      letterRows.push(null);
+      continue;
+    }
+
+    if (speech.length > 0) speech.push(new Float32Array(GAP_SAMPLES));
+    speech.push(trimAudioSilence(rawAudio));
+
+    const audio = compressLongSilences(trimAudioSilence(rawAudio), SAMPLE_RATE, 60);
+    const maxPx = Math.max(100, PAGE_W - row.offset - RIGHT_MARGIN_PX);
+    const maxSamplesPerRow = Math.floor((maxPx / PX_PER_SECOND) * SAMPLE_RATE);
+
+    const chunks = row.cut
+      ? [audio.length > maxSamplesPerRow ? audio.subarray(0, maxSamplesPerRow) : audio]
+      : chunkAudioUniform(audio, maxSamplesPerRow, SAMPLE_RATE, 15);
+
+    for (let ci = 0; ci < chunks.length; ci++) {
+      const chunk = chunks[ci];
+      const isLast = ci === chunks.length - 1;
+      let widthPx: number;
+      if (chunks.length > 1 && !isLast) {
+        widthPx = maxPx;
+      } else {
+        const naturalPx = Math.round((chunk.length / SAMPLE_RATE) * PX_PER_SECOND);
+        widthPx = Math.max(80, Math.min(naturalPx, maxPx));
+      }
+      const canvas = renderAudioRowCanvas({
+        audio: chunk,
+        widthPx,
+        heightPx: rowHeightPx,
+        fg: "#000000",
+      });
+      letterRows.push({ canvas, offsetPx: row.offset });
+    }
+  }
+
+  const playback = concatFloat32(speech);
+  return { letterRows, playback };
+}
+
+/** Map `items` through `fn` with at most `limit` in flight. */
+async function mapPool<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 type AudioCtor = typeof AudioContext;
 function getAudioContext(): AudioContext {
@@ -106,45 +177,38 @@ function getAudioContext(): AudioContext {
   return new Ctor();
 }
 
+const INK = "#2C2B28";
+
 export default function TextPage() {
   const [fields, setFields] = useState<Fields>(DEFAULTS);
   const [toast, setToast] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  /** Detected language + chosen voice, shown once a letter is composed. */
-  const [voicedAs, setVoicedAs] = useState<{ lang: Lang; voice: string } | null>(
-    null,
-  );
-  /** Compose progress. `stage: "rendering"` = synthesis done, drawing the PDF. */
-  const [compose, setCompose] = useState<
-    | { stage: "synth"; current: number; total: number; label: string }
-    | { stage: "rendering" }
-    | null
-  >(null);
+  const [justRevealed, setJustRevealed] = useState(false);
 
-  // Gradium voice catalogue (loaded once on mount, used to auto-pick a voice).
-  const [voices, setVoices] = useState<VoiceOption[]>([]);
+  const [voiceName, setVoiceName] = useState(VOICE_NAME_FALLBACK);
   const [voiceStatus, setVoiceStatus] = useState<
     "loading" | "ready" | "unconfigured" | "error"
   >("loading");
 
-  // Cache of raw audio buffers keyed by lang:voice:text.
   const audioCache = useRef<Map<string, Float32Array>>(new Map());
   const pdfUrlRef = useRef<string | null>(null);
-  // Concatenated letter audio for playback + its Web Audio plumbing.
   const playbackRef = useRef<Float32Array | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
+  // Sources scheduled while streaming (played gaplessly as chunks arrive).
+  const liveSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const playCursorRef = useRef<number>(0);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Load the Gradium voice catalogue once. setState only runs inside the async
-  // callbacks (never synchronously in the effect body), so no cascading render.
   useEffect(() => {
     let cancelled = false;
     fetchVoices()
-      .then((list) => {
+      .then((list: VoiceOption[]) => {
         if (cancelled) return;
-        setVoices(list);
+        const v = list.find((x) => x.uid === VOICE_ID);
+        if (v) setVoiceName(v.name);
         setVoiceStatus("ready");
       })
       .catch((err: unknown) => {
@@ -162,7 +226,7 @@ export default function TextPage() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 1800);
+    const t = window.setTimeout(() => setToast(null), 2000);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -174,6 +238,15 @@ export default function TextPage() {
   const hasAny = rows.some((r) => !r.isSpace && r.text);
 
   const stopPlayback = useCallback(() => {
+    for (const s of liveSourcesRef.current) {
+      try {
+        s.onended = null;
+        s.stop();
+      } catch {
+        /* already stopped */
+      }
+    }
+    liveSourcesRef.current = [];
     if (sourceRef.current) {
       try {
         sourceRef.current.onended = null;
@@ -186,163 +259,52 @@ export default function TextPage() {
     setIsPlaying(false);
   }, []);
 
-  /** Synthesise (or fetch from cache) one field via Gradium. */
-  const synthesize = useCallback(
-    async (text: string, lang: Lang, voiceId: string): Promise<Float32Array> => {
-      const key = `${lang}:${voiceId}:${text}`;
-      const cached = audioCache.current.get(key);
-      if (cached) return cached;
-      const { audio } = await ttsEngine.synthesize({ text, voiceId, language: lang });
-      audioCache.current.set(key, audio);
-      return audio;
-    },
-    [],
-  );
+  /** Draw the letter's audio-so-far into the live canvas (progressive waves). */
+  const drawLive = useCallback((audio: Float32Array) => {
+    const canvas = liveCanvasRef.current;
+    if (!canvas || audio.length === 0) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const row = renderAudioRowCanvas({
+      audio,
+      widthPx: w,
+      heightPx: h,
+      fg: INK,
+      compression: 0.5,
+    });
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(row, 0, 0);
+  }, []);
 
-  /**
-   * Synthesise every field, compose the waveform rows for the PDF, and
-   * accumulate the raw audio (with small gaps) into one buffer for playback.
-   */
-  const composeLetter = useCallback(
-    async (
-      lang: Lang,
-      voiceId: string,
-    ): Promise<{ letterRows: Array<LetterRow | null>; playback: Float32Array }> => {
-      // Duration-proportional row widths (matches the Python reference:
-      // ~450 px/s at 300 DPI).
-      const PX_PER_SECOND = 450;
-      const RIGHT_MARGIN_PX = 100;
-      // Canvas height matches the PDF line-step so rows pack edge-to-edge.
-      const rowHeightPx = 100;
-
-      const workRows = rows.filter((r) => !r.isSpace && r.text);
-      const total = workRows.length;
-
-      const letterRows: Array<LetterRow | null> = [];
-      const speech: Float32Array[] = [];
-      let workIdx = 0;
-
-      for (const row of rows) {
-        if (row.isSpace || !row.text) {
-          letterRows.push(null);
-          continue;
-        }
-        workIdx += 1;
-        setCompose({ stage: "synth", current: workIdx, total, label: String(row.key) });
-        // Yield so the progress repaints before the next round-trip.
-        await new Promise((r) => requestAnimationFrame(() => r(null)));
-
-        const rawAudio = await synthesize(row.text, lang, voiceId);
-        // Keep the raw audio (edge-trimmed) for playback, with a gap between
-        // fields so the letter reads naturally aloud.
-        if (speech.length > 0) speech.push(new Float32Array(GAP_SAMPLES));
-        speech.push(trimAudioSilence(rawAudio));
-
-        // For the waveform: trim + collapse long mid-utterance pauses.
-        const audio = compressLongSilences(trimAudioSilence(rawAudio), SAMPLE_RATE, 60);
-        const maxPx = Math.max(100, PAGE_W - row.offset - RIGHT_MARGIN_PX);
-        const maxSamplesPerRow = Math.floor((maxPx / PX_PER_SECOND) * SAMPLE_RATE);
-
-        const chunks = row.cut
-          ? [audio.length > maxSamplesPerRow ? audio.subarray(0, maxSamplesPerRow) : audio]
-          : chunkAudioUniform(audio, maxSamplesPerRow, SAMPLE_RATE, 15);
-
-        for (let ci = 0; ci < chunks.length; ci++) {
-          const chunk = chunks[ci];
-          const isLast = ci === chunks.length - 1;
-          let widthPx: number;
-          if (chunks.length > 1 && !isLast) {
-            widthPx = maxPx;
-          } else {
-            const naturalPx = Math.round((chunk.length / SAMPLE_RATE) * PX_PER_SECOND);
-            widthPx = Math.max(80, Math.min(naturalPx, maxPx));
-          }
-          const canvas = renderAudioRowCanvas({
-            audio: chunk,
-            widthPx,
-            heightPx: rowHeightPx,
-            fg: "#000000",
-          });
-          letterRows.push({ canvas, offsetPx: row.offset });
-        }
+  /** Schedule one streamed chunk for gapless playback. */
+  const scheduleChunk = useCallback((chunk: Float32Array, sr: number) => {
+    const ctx = audioCtxRef.current;
+    if (!ctx || ctx.state === "closed") return;
+    const buffer = ctx.createBuffer(1, chunk.length, sr);
+    buffer.getChannelData(0).set(chunk);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    const startAt = Math.max(ctx.currentTime + 0.02, playCursorRef.current);
+    src.start(startAt);
+    playCursorRef.current = startAt + chunk.length / sr;
+    liveSourcesRef.current.push(src);
+    src.onended = () => {
+      liveSourcesRef.current = liveSourcesRef.current.filter((s) => s !== src);
+      if (liveSourcesRef.current.length === 0 && !sourceRef.current) {
+        setIsPlaying(false);
       }
+    };
+  }, []);
 
-      // Flatten the per-field speech into one playback buffer.
-      let len = 0;
-      for (const s of speech) len += s.length;
-      const playback = new Float32Array(len);
-      let off = 0;
-      for (const s of speech) {
-        playback.set(s, off);
-        off += s.length;
-      }
-
-      return { letterRows, playback };
-    },
-    [rows, synthesize],
-  );
-
-  const generate = useCallback(async () => {
-    if (!hasAny) {
-      setToast("fill in at least one field");
-      return;
-    }
-    if (voiceStatus === "loading") {
-      setToast("loading voices — one moment");
-      return;
-    }
-    if (voiceStatus !== "ready") {
-      setToast("Gradium isn’t configured");
-      return;
-    }
-
-    // Detect the language from the letter body/greeting, then auto-pick a voice.
-    const detectText =
-      [fields.dear, fields.text, fields.conclusion, fields.signature]
-        .filter(Boolean)
-        .join(" ") || rows.map((r) => r.text).join(" ");
-    const lang = detectLanguage(detectText);
-    const voice = pickDefaultVoice(voices, lang);
-    if (!voice) {
-      setToast("no Gradium voice available");
-      return;
-    }
-
-    stopPlayback();
-    playbackRef.current = null;
-    setIsGenerating(true);
-    try {
-      const { letterRows, playback } = await composeLetter(lang, voice.uid);
-
-      // Surface the "rendering pdf" stage — jsPDF's encode can take a while.
-      setCompose({ stage: "rendering" });
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
-
-      const blob = renderLetterPdfBlob(letterRows, { title: "Soundscribe letter" });
-      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
-      const url = URL.createObjectURL(blob);
-      pdfUrlRef.current = url;
-      playbackRef.current = playback;
-      setPdfUrl(url);
-      setVoicedAs({ lang, voice: voice.name });
-      setToast("letter ready");
-    } catch (err) {
-      console.error(err);
-      const msg = err instanceof Error ? err.message : "unknown";
-      setToast(`couldn’t generate: ${msg}`);
-    } finally {
-      setIsGenerating(false);
-      setCompose(null);
-    }
-  }, [hasAny, voiceStatus, voices, fields, rows, composeLetter, stopPlayback]);
-
-  const togglePlay = useCallback(() => {
-    const audio = playbackRef.current;
-    if (!audio || audio.length === 0) return;
-    if (isPlaying) {
-      stopPlayback();
-      return;
-    }
+  /** Play a finished buffer as a single source (post-reveal replay). */
+  const startPlayback = useCallback((audio: Float32Array) => {
+    if (audio.length === 0) return;
     let ctx = audioCtxRef.current;
     if (!ctx || ctx.state === "closed") {
       ctx = getAudioContext();
@@ -363,7 +325,145 @@ export default function TextPage() {
     src.start();
     sourceRef.current = src;
     setIsPlaying(true);
-  }, [isPlaying, stopPlayback]);
+  }, []);
+
+  /** REST fallback: pooled synthesis of every field. */
+  const synthesizeRest = useCallback(async (text: string): Promise<Float32Array> => {
+    const key = `${VOICE_ID}:${text}`;
+    const cached = audioCache.current.get(key);
+    if (cached) return cached;
+    const { audio } = await ttsEngine.synthesize({ text, voiceId: VOICE_ID });
+    audioCache.current.set(key, audio);
+    return audio;
+  }, []);
+
+  const generate = useCallback(async () => {
+    if (!hasAny) {
+      setToast("fill in at least one field");
+      return;
+    }
+    if (voiceStatus === "loading") {
+      setToast("warming up — one moment");
+      return;
+    }
+    if (voiceStatus !== "ready") {
+      setToast("Gradium isn’t configured");
+      return;
+    }
+
+    // Unlock the audio context inside the click gesture so the voice can start
+    // the instant the first chunk arrives.
+    let ctx = audioCtxRef.current;
+    if (!ctx || ctx.state === "closed") {
+      ctx = getAudioContext();
+      audioCtxRef.current = ctx;
+    }
+    void ctx.resume();
+
+    stopPlayback();
+    playbackRef.current = null;
+    setJustRevealed(false);
+    setIsGenerating(true);
+    setIsPlaying(true);
+    playCursorRef.current = ctx.currentTime + 0.08;
+
+    const workRows = rows.filter((r) => !r.isSpace && r.text);
+    const audioByRow = new Map<RowSpec, Float32Array>();
+    const letterChunks: Float32Array[] = [];
+
+    try {
+      if (ttsEngine.stream) {
+        // Magic path: stream each line in order. The first chunk (~300 ms)
+        // starts the voice and the waves; both grow as audio arrives.
+        for (const row of workRows) {
+          const fieldChunks: Float32Array[] = [];
+          await new Promise<void>((resolve, reject) => {
+            ttsEngine.stream!(
+              { text: row.text, voiceId: VOICE_ID },
+              {
+                onChunk: (chunk, sr) => {
+                  fieldChunks.push(chunk);
+                  letterChunks.push(chunk);
+                  scheduleChunk(chunk, sr);
+                  drawLive(concatFloat32(letterChunks));
+                },
+                onDone: () => {
+                  audioByRow.set(row, concatFloat32(fieldChunks));
+                  resolve();
+                },
+                onError: (err) => reject(err),
+              },
+            );
+          });
+          // Gap between fields (visual + audible).
+          letterChunks.push(new Float32Array(GAP_SAMPLES));
+          playCursorRef.current += GAP_SAMPLES / SAMPLE_RATE;
+        }
+      } else {
+        throw new Error("streaming unavailable");
+      }
+    } catch (streamErr) {
+      // Reliable fallback: pooled REST synthesis (no live playback).
+      console.warn("[gradium] streaming failed, falling back to REST:", streamErr);
+      try {
+        stopPlayback();
+        const uniqueTexts = Array.from(new Set(workRows.map((r) => r.text)));
+        const audios = await mapPool(uniqueTexts, SYNTH_CONCURRENCY, synthesizeRest);
+        const byText = new Map(uniqueTexts.map((t, i) => [t, audios[i]]));
+        for (const row of workRows) audioByRow.set(row, byText.get(row.text)!);
+      } catch (restErr) {
+        console.error(restErr);
+        stopPlayback();
+        setIsGenerating(false);
+        const msg = restErr instanceof Error ? restErr.message : "unknown";
+        setToast(`couldn’t generate: ${msg}`);
+        return;
+      }
+    }
+
+    try {
+      const { letterRows, playback } = buildLetterRows(rows, audioByRow);
+      const blob = renderLetterPdfBlob(letterRows, { title: "Soundscribe letter" });
+      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
+      const url = URL.createObjectURL(blob);
+      pdfUrlRef.current = url;
+      playbackRef.current = playback;
+
+      // Boom: the final letter appears (the voice has been playing already).
+      setPdfUrl(url);
+      setIsGenerating(false);
+      setJustRevealed(true);
+      // If nothing is queued to play (e.g. REST path), start playback now.
+      if (liveSourcesRef.current.length === 0 && !sourceRef.current) {
+        startPlayback(playback);
+      }
+      setToast("✦ your letter, alive");
+    } catch (err) {
+      console.error(err);
+      stopPlayback();
+      setIsGenerating(false);
+      const msg = err instanceof Error ? err.message : "unknown";
+      setToast(`couldn’t render: ${msg}`);
+    }
+  }, [
+    hasAny,
+    voiceStatus,
+    rows,
+    stopPlayback,
+    scheduleChunk,
+    drawLive,
+    startPlayback,
+    synthesizeRest,
+  ]);
+
+  const togglePlay = useCallback(() => {
+    if (isPlaying) {
+      stopPlayback();
+      return;
+    }
+    const audio = playbackRef.current;
+    if (audio && audio.length > 0) startPlayback(audio);
+  }, [isPlaying, stopPlayback, startPlayback]);
 
   const downloadCurrentPdf = useCallback(() => {
     if (!pdfUrl) return;
@@ -381,6 +481,13 @@ export default function TextPage() {
         URL.revokeObjectURL(pdfUrlRef.current);
         pdfUrlRef.current = null;
       }
+      for (const s of liveSourcesRef.current) {
+        try {
+          s.stop();
+        } catch {
+          /* ignore */
+        }
+      }
       if (sourceRef.current) {
         try {
           sourceRef.current.stop();
@@ -392,23 +499,6 @@ export default function TextPage() {
       if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
     };
   }, []);
-
-  const busyLabel = (() => {
-    if (compose?.stage === "synth") return "composing letter";
-    if (compose?.stage === "rendering") return "rendering pdf";
-    if (isGenerating) return "composing letter";
-    return null;
-  })();
-
-  const composingHeadline =
-    compose?.stage === "rendering" ? "rendering your letter" : "writing your letter";
-  const composingSubline = (() => {
-    if (compose?.stage === "synth") {
-      return `voicing line ${compose.current} of ${compose.total}`;
-    }
-    if (compose?.stage === "rendering") return "drawing the pdf — almost there";
-    return "listening to each line";
-  })();
 
   const primaryDisabled = isGenerating || !hasAny || voiceStatus !== "ready";
 
@@ -488,9 +578,9 @@ export default function TextPage() {
           </div>
 
           <p className={styles.note}>
-            Each line is spoken by the Gradium voice API (via a server proxy — the
-            key never reaches your browser), then drawn as a waveform. The
-            language is detected from your text automatically.
+            Each line is spoken in {voiceName}&rsquo;s voice by the Gradium API
+            (via a server proxy — the key never reaches your browser). Tap
+            generate and the voice and waves begin at once, streaming in live.
           </p>
         </aside>
 
@@ -511,7 +601,7 @@ export default function TextPage() {
               >
                 the Gradium voice API
               </a>
-              . Hit generate to make the PDF and play it back.
+              . One tap — waves and voice, live.
             </p>
           </div>
 
@@ -541,15 +631,20 @@ export default function TextPage() {
             <div className={styles.actions}>
               <button
                 type="button"
-                className="nm-btn primary"
+                className={`nm-btn primary ${styles.magicBtn}`}
                 onClick={generate}
                 disabled={primaryDisabled}
-                aria-label={busyLabel ?? "generate"}
+                aria-label={isGenerating ? "conjuring letter" : "generate"}
               >
                 {isGenerating ? (
                   <span className={styles.btnSpinner} aria-hidden="true" />
                 ) : (
-                  "generate"
+                  <>
+                    <span className={styles.magicSpark} aria-hidden="true">
+                      ✦
+                    </span>
+                    generate
+                  </>
                 )}
               </button>
             </div>
@@ -568,21 +663,14 @@ export default function TextPage() {
           </div>
 
           <div
-            className={`${styles.previewFrame}${pdfUrl && !isGenerating ? ` ${styles.previewFrameReady}` : ""}`}
+            className={`${styles.previewFrame}${pdfUrl && !isGenerating ? ` ${styles.previewFrameReady}` : ""}${justRevealed ? ` ${styles.previewPop}` : ""}`}
             aria-label="letter preview"
           >
             {isGenerating ? (
-              <div className={styles.composing} aria-live="polite">
-                <div className={styles.composingWave} aria-hidden="true">
-                  {Array.from({ length: 36 }).map((_, i) => (
-                    <span
-                      key={i}
-                      style={{ animationDelay: `${(i * 53) % 1100}ms` }}
-                    />
-                  ))}
-                </div>
-                <div className={styles.composingHeadline}>{composingHeadline}</div>
-                <small>{composingSubline}</small>
+              <div className={styles.live} aria-live="polite">
+                <canvas ref={liveCanvasRef} className={styles.liveCanvas} aria-hidden="true" />
+                <div className={styles.liveHeadline}>your letter, out loud</div>
+                <small>voice and waves, streaming in…</small>
               </div>
             ) : pdfUrl ? (
               <iframe
@@ -594,13 +682,13 @@ export default function TextPage() {
             ) : (
               <div className={styles.placeholder}>
                 awaiting letter
-                <small>write your message and click generate</small>
+                <small>write your message and tap generate</small>
               </div>
             )}
           </div>
 
           {pdfUrl && !isGenerating && (
-            <div className={styles.resultBar}>
+            <div className={`${styles.resultBar}${justRevealed ? ` ${styles.resultPop}` : ""}`}>
               <button
                 type="button"
                 className={`nm-btn primary ${styles.playBtn}`}
@@ -620,11 +708,7 @@ export default function TextPage() {
               >
                 download pdf
               </button>
-              {voicedAs && (
-                <span className={styles.voicedCaption}>
-                  voiced in {LANG_LABEL[voicedAs.lang]} · {voicedAs.voice}
-                </span>
-              )}
+              <span className={styles.voicedCaption}>voiced by {voiceName}</span>
             </div>
           )}
         </section>

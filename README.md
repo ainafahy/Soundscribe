@@ -19,9 +19,9 @@ Soundscribe extends that lineage in two ways:
 ## What it does
 
 - **🖼️ Image → Waveform** — Upload a photograph, watch it get scanned row-by-row and rewritten as dense horizontal waveforms. Four styles (line / mirror / filled / bars), five presets, live preview as you tweak. Export as PNG, SVG, or PDF.
-- **📝 Text → Waveform** — Write a letter. Each field (address, greeting, body, sign-off, signature) becomes its own handwritten-looking row. Vowels swell, consonants snap, punctuation breathes. One **Generate** makes the PDF and lets you play the whole letter aloud.
+- **📝 Text → Waveform** — Write a letter and tap **Generate**. The voice and the waveforms begin at once — audio streams in and the waves draw live (first sound in ~1 s) — then the finished PDF appears. One tap does everything: voice, waves, and the letter you can play back and download.
 
-The text tool is voiced by the **[Gradium](https://gradium.ai) voice API** (EN · FR · DE · ES · PT). The **language is detected from your text automatically** and a voice is picked for it — there are no selectors, just write and generate. Synthesis runs through a small server proxy so the API key is never exposed to the browser.
+The text tool is voiced by the **[Gradium](https://gradium.ai) voice API** through a small server proxy, so the API key is never exposed to the browser. There are no settings — just write and generate.
 
 The image tool needs no account and never leaves your browser.
 
@@ -33,13 +33,14 @@ The only backend is a handful of thin Next.js route handlers under `app/api/grad
 
 ## Voice architecture
 
-TTS lives behind a small `TTSEngine` interface (`lib/tts/`); Gradium is the sole implementation (`gradiumEngine`).
+TTS lives behind a small `TTSEngine` interface (`lib/tts/`); Gradium is the sole implementation (`gradiumEngine`). Every letter is spoken in one fixed voice.
 
-- **Language auto-detection** (`lib/tts/detectLanguage.ts`) — a dependency-free stopword scorer picks one of EN/FR/DE/ES/PT from the letter text; `pickDefaultVoice` then chooses a voice for it.
-- **REST** (`POST /api/gradium/tts`) injects the key server-side and returns raw 24 kHz PCM; identical `(language, voice, text)` requests are cached in memory to save credits.
-- **Generate** synthesises every field, draws each as a waveform row into the PDF, and concatenates the raw audio into one buffer so the letter can be played back in the browser.
-- A short-lived WebSocket **token** endpoint (`GET /api/gradium/token`) and streaming client (`lib/tts/gradiumStream.ts`) are also included for progressive synthesis — the key stays server-side there too (browser connects with `?token=…`).
+- **Generate streams** each line over a WebSocket (`lib/tts/gradiumStream.ts`). Audio chunks are scheduled into a Web Audio context for gapless playback as they arrive, and the waveform redraws live — so the voice and waves start in ~1 s instead of after a spinner. When a line finishes it becomes a waveform row; when all lines are done the PDF appears and the whole letter is playable/downloadable.
+- The key never reaches the browser: a short-lived, single-use **token** (`GET /api/gradium/token`) lets the browser connect to `wss://…/speech/tts?token=…` directly.
+- A **REST** path (`POST /api/gradium/tts`, in-memory cached) is the reliable fallback if streaming fails — a small pool respects Gradium's concurrent-session cap.
 - If `GRADIUM_API_KEY` is missing or Gradium is unreachable, the text tool shows a clear notice.
+
+Total time is bounded by how fast Gradium generates the audio (a long letter is many seconds of speech), but the streaming reveal means you see and hear it almost immediately rather than waiting for the whole thing.
 
 The image → waveform pipeline is untouched by all of this.
 

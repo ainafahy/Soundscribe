@@ -1,14 +1,13 @@
 /**
  * GradiumEngine — the Gradium voice API as a TTS engine.
  *
- * Phase 1: placeholder so the registry and UI can reference it. The REST
- * synthesis path (via the server proxy) lands in Phase 2 and streaming in
- * Phase 3 — both replace the bodies below.
+ * Phase 2: REST synthesis through the `/api/gradium/tts` server proxy (key
+ * stays server-side), with in-memory caching. Streaming (`stream`) lands in
+ * Phase 3.
  */
 
-import type { SynthResult, TTSEngine } from "./types";
-
-const NOT_READY = "Gradium engine is not available yet (lands in Phase 2).";
+import { gradiumSynthesizeRest } from "./gradiumRest";
+import type { Lang, SynthRequest, SynthResult, TTSEngine } from "./types";
 
 export const gradiumEngine: TTSEngine = {
   id: "gradium",
@@ -19,7 +18,11 @@ export const gradiumEngine: TTSEngine = {
     // No local model to warm; the server proxy holds the key.
   },
 
-  async synthesize(): Promise<SynthResult> {
-    throw new Error(NOT_READY);
+  async synthesize(req: SynthRequest): Promise<SynthResult> {
+    return gradiumSynthesizeRest({
+      text: req.text,
+      voiceId: req.voiceId ?? "",
+      language: (req.language ?? "en") as Lang,
+    });
   },
 };

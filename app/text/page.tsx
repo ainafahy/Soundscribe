@@ -9,6 +9,7 @@ import {
 } from "react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
+import PillGroup from "@/components/PillGroup";
 import {
   chunkAudioUniform,
   compressLongSilences,
@@ -26,7 +27,19 @@ import {
   subscribeTts,
   type TtsStatus,
 } from "@/lib/ttsClient";
-import { DEFAULT_ENGINE, getEngine } from "@/lib/tts";
+import {
+  DEFAULT_ENGINE,
+  getEngine,
+  LANGUAGES,
+  type EngineId,
+  type Lang,
+} from "@/lib/tts";
+import {
+  fetchVoices,
+  voiceLabel,
+  voicesForLanguage,
+  type VoiceOption,
+} from "@/lib/tts/voices";
 import styles from "./text.module.css";
 
 interface Fields {
@@ -108,8 +121,19 @@ export default function TextPage() {
     | { stage: "rendering" }
     | null
   >(null);
-  // Cache of audio buffers keyed by the field text — so edits that don't
-  // change a field don't re-synthesise it.
+  // ---- Engine + voice selection ----
+  const [engineId, setEngineId] = useState<EngineId>(DEFAULT_ENGINE);
+  const [language, setLanguage] = useState<Lang>("en");
+  const [voiceId, setVoiceId] = useState<string>("");
+  const [voices, setVoices] = useState<VoiceOption[]>([]);
+  const [voiceStatus, setVoiceStatus] = useState<
+    "idle" | "loading" | "ready" | "unconfigured" | "error"
+  >("idle");
+  // Set when a Gradium generation had to fall back to the local Kokoro voice.
+  const [fallbackNotice, setFallbackNotice] = useState(false);
+
+  // Cache of audio buffers keyed by engine|scope|text — so edits that don't
+  // change a field (or the engine/voice) don't re-synthesise it.
   const audioCache = useRef<Map<string, Float32Array>>(new Map());
   const pdfUrlRef = useRef<string | null>(null);
 
@@ -133,24 +157,72 @@ export default function TextPage() {
   const rows = useMemo(() => buildRows(fields), [fields]);
   const hasAny = rows.some((r) => !r.isSpace && r.text);
 
-  /** Synthesise (or fetch from cache) one field's audio via the active engine. */
-  const synthesize = useCallback(async (text: string): Promise<Float32Array> => {
-    const cached = audioCache.current.get(text);
-    if (cached) return cached;
-    const { audio } = await getEngine(DEFAULT_ENGINE).synthesize({ text });
-    audioCache.current.set(text, audio);
-    return audio;
-  }, []);
+  // Load the Gradium voice catalogue on demand (triggered from the engine
+  // toggle, not an effect — avoids synchronous setState during render).
+  const loadVoices = useCallback(() => {
+    if (voiceStatus === "loading" || voiceStatus === "ready") return;
+    setVoiceStatus("loading");
+    fetchVoices()
+      .then((list) => {
+        setVoices(list);
+        setVoiceStatus("ready");
+      })
+      .catch((err: unknown) => {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? (err as { code: string }).code
+            : "error";
+        setVoiceStatus(code === "gradium_not_configured" ? "unconfigured" : "error");
+      });
+  }, [voiceStatus]);
 
-  const generatePdf = useCallback(async () => {
-    if (!hasAny) {
-      setToast("fill in at least one field");
-      return;
-    }
-    setIsGenerating(true);
-    try {
-      await getEngine(DEFAULT_ENGINE).ensureReady();
+  const handleEngineChange = useCallback(
+    (id: EngineId) => {
+      setEngineId(id);
+      if (id === "gradium") loadVoices();
+    },
+    [loadVoices],
+  );
 
+  const langVoices = useMemo(
+    () => voicesForLanguage(voices, language),
+    [voices, language],
+  );
+
+  // Derive the effective voice for the active language: the chosen voice if
+  // it's valid for this language, else the first available one. Deriving
+  // during render (rather than syncing via an effect) keeps the <select>
+  // controlled without cascading renders.
+  const effectiveVoiceId = useMemo(() => {
+    if (langVoices.length === 0) return "";
+    return langVoices.some((v) => v.uid === voiceId) ? voiceId : langVoices[0].uid;
+  }, [langVoices, voiceId]);
+
+  /** Synthesise (or fetch from cache) one field's audio via a given engine. */
+  const synthesize = useCallback(
+    async (text: string, id: EngineId): Promise<Float32Array> => {
+      const scope = id === "gradium" ? `${language}:${effectiveVoiceId}` : "local";
+      const key = `${id}|${scope}|${text}`;
+      const cached = audioCache.current.get(key);
+      if (cached) return cached;
+      const { audio } = await getEngine(id).synthesize({
+        text,
+        voiceId: effectiveVoiceId,
+        language,
+      });
+      audioCache.current.set(key, audio);
+      return audio;
+    },
+    [language, effectiveVoiceId],
+  );
+
+  /**
+   * Synthesise every field with `id` and compose the waveform rows for the
+   * PDF. Extracted so the same pipeline can run with either engine — including
+   * a Kokoro re-run if Gradium fails part-way.
+   */
+  const composeRows = useCallback(
+    async (id: EngineId): Promise<Array<LetterRow | null>> => {
       // Duration-proportional row widths. Matches the Python reference
       // (matplotlib figsize = min(samples/SAMPLE_CONST, 1) * 7 inches at
       // 300 DPI = up to 2100 px wide for ~4.5 s of audio → ~467 px/s).
@@ -159,11 +231,9 @@ export default function TextPage() {
       // Canvas height matches the PDF line-step (100 px) so rows pack
       // edge-to-edge with no overlap. Ink reaches max ±48 px from the
       // baseline (= heightPx × 0.48), filling 96 / 100 px vertically.
-      // Tighter than the previous 150-px config — same letter content
-      // packs into ~2/3 of the vertical space, reading like a real
-      // dense paragraph instead of a sparse list of lines.
       const rowHeightPx = 100;
-      const sampleRate = 24000; // kokoro
+      // Both engines emit 24 kHz mono (Kokoro natively; Gradium via pcm_24000).
+      const sampleRate = 24000;
 
       // Non-space rows, indexed so we can report "N of M" during synthesis.
       const workRows = rows.filter((r) => !r.isSpace && r.text);
@@ -184,14 +254,12 @@ export default function TextPage() {
           label: String(row.key),
         });
         // Yield to the event loop so the button label actually repaints
-        // before we block on the next worker round-trip.
+        // before we block on the next round-trip.
         await new Promise((r) => requestAnimationFrame(() => r(null)));
 
-        const rawAudio = await synthesize(row.text);
-        // Trim kokoro's preroll + postroll silence, then collapse long
-        // mid-utterance pauses (sentence breaks etc.) to a small breath.
-        // Raw audio stays cached for read-aloud — only the render-time
-        // slice is processed.
+        const rawAudio = await synthesize(row.text, id);
+        // Trim preroll + postroll silence, then collapse long mid-utterance
+        // pauses (sentence breaks etc.) to a small breath.
         const audio = compressLongSilences(
           trimAudioSilence(rawAudio),
           sampleRate,
@@ -204,8 +272,6 @@ export default function TextPage() {
         //   cut=true  → add_text_to_image (truncate to one row)
         //   cut=false → add_cut_text_to_image (wrap to many rows,
         //               justified to uniform width, capped at 15)
-        // Addresses / greeting / conclusion / signature all truncate;
-        // only the body wraps.
         const chunks = row.cut
           ? [audio.length > maxSamplesPerRow ? audio.subarray(0, maxSamplesPerRow) : audio]
           : chunkAudioUniform(audio, maxSamplesPerRow, sampleRate, 15);
@@ -213,11 +279,9 @@ export default function TextPage() {
         for (let ci = 0; ci < chunks.length; ci++) {
           const chunk = chunks[ci];
           const isLast = ci === chunks.length - 1;
-          // For wrapped fields: every row except the last is justified
-          // to maxPx so the paragraph reads as a uniform block. The
-          // last row uses its natural (shorter) width — the "ragged
-          // last line" of a paragraph. Single-row fields also use
-          // natural width.
+          // Wrapped fields: every row but the last is justified to maxPx so
+          // the paragraph reads as a uniform block; the last row uses its
+          // natural (shorter) width.
           let widthPx: number;
           if (chunks.length > 1 && !isLast) {
             widthPx = maxPx;
@@ -230,11 +294,53 @@ export default function TextPage() {
             widthPx,
             heightPx: rowHeightPx,
             fg: "#000000",
-            // Transparent bg — composite canvas in renderLetterPdfBlob
-            // is already white. Adjacent rows can overlap without one
-            // wiping the other.
           });
           letterRows.push({ canvas, offsetPx: row.offset });
+        }
+      }
+      return letterRows;
+    },
+    [rows, synthesize],
+  );
+
+  const generatePdf = useCallback(async () => {
+    if (!hasAny) {
+      setToast("fill in at least one field");
+      return;
+    }
+    setIsGenerating(true);
+    setFallbackNotice(false);
+    let didFallback = false;
+    try {
+      // Decide the engine up front. If Gradium is selected but unavailable
+      // (unconfigured / errored / no voice yet), go straight to Kokoro.
+      let id: EngineId = engineId;
+      if (
+        id === "gradium" &&
+        (!effectiveVoiceId ||
+          voiceStatus === "unconfigured" ||
+          voiceStatus === "error")
+      ) {
+        id = "kokoro";
+        didFallback = true;
+      }
+
+      await getEngine(id).ensureReady();
+
+      let letterRows: Array<LetterRow | null>;
+      try {
+        letterRows = await composeRows(id);
+      } catch (err) {
+        // Graceful fallback: a Gradium failure retries the whole letter with
+        // the local Kokoro voice rather than failing outright.
+        if (id === "gradium") {
+          console.warn("[gradium] synthesis failed, falling back to Kokoro:", err);
+          didFallback = true;
+          setCompose(null);
+          await getEngine("kokoro").ensureReady();
+          letterRows = await composeRows("kokoro");
+        } else {
+          throw err;
         }
       }
 
@@ -249,7 +355,8 @@ export default function TextPage() {
       const url = URL.createObjectURL(blob);
       pdfUrlRef.current = url;
       setPdfUrl(url);
-      setToast("letter ready");
+      setFallbackNotice(didFallback);
+      setToast(didFallback ? "letter ready · local voice" : "letter ready");
     } catch (err) {
       console.error(err);
       const msg = err instanceof Error ? err.message : "unknown";
@@ -258,7 +365,7 @@ export default function TextPage() {
       setIsGenerating(false);
       setCompose(null);
     }
-  }, [rows, hasAny, synthesize]);
+  }, [hasAny, engineId, effectiveVoiceId, voiceStatus, composeRows]);
 
   const downloadCurrentPdf = useCallback(() => {
     if (!pdfUrl) return;
@@ -306,7 +413,11 @@ export default function TextPage() {
     return "listening to each line";
   })();
 
-  const primaryDisabled = isGenerating || tts.phase === "loading" || !hasAny;
+  const primaryDisabled =
+    isGenerating ||
+    tts.phase === "loading" ||
+    !hasAny ||
+    (engineId === "gradium" && voiceStatus === "loading");
 
   return (
     <div className="wrap">
@@ -384,9 +495,9 @@ export default function TextPage() {
           </div>
 
           <p className={styles.note}>
-            Each field is spoken by a small neural voice running entirely in
-            your browser, then drawn as a waveform. The model downloads once
-            (~80&nbsp;MB) and is cached for all future visits.
+            {engineId === "gradium"
+              ? "Each field is spoken by the Gradium voice API (via a server proxy — the key never reaches your browser), then drawn as a waveform."
+              : "Each field is spoken by a small neural voice running entirely in your browser, then drawn as a waveform. The model downloads once (~80 MB) and is cached for all future visits."}
           </p>
         </aside>
 
@@ -399,16 +510,104 @@ export default function TextPage() {
             <p className={styles.intro}>
               Write a letter. Each row of the PDF is the real acoustic
               waveform of that line, read aloud by{" "}
-              <a
-                href="https://huggingface.co/hexgrad/Kokoro-82M"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.introLink}
-              >
-                kokoro
-              </a>
+              {engineId === "gradium" ? (
+                <a
+                  href="https://gradium.ai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.introLink}
+                >
+                  the Gradium voice API
+                </a>
+              ) : (
+                <a
+                  href="https://huggingface.co/hexgrad/Kokoro-82M"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.introLink}
+                >
+                  kokoro
+                </a>
+              )}
               .
             </p>
+          </div>
+
+          <div className="section">
+            <div className={styles.voiceControls}>
+              <div className={styles.controlRow}>
+                <span className={styles.controlLabel}>engine</span>
+                <PillGroup
+                  value={engineId}
+                  options={[
+                    { value: "kokoro", label: "Kokoro · local" },
+                    { value: "gradium", label: "Gradium · API" },
+                  ]}
+                  onChange={(v) => handleEngineChange(v as EngineId)}
+                  ariaLabel="voice engine"
+                />
+              </div>
+
+              {engineId === "gradium" && (
+                <>
+                  <div className={styles.controlRow}>
+                    <span className={styles.controlLabel}>language</span>
+                    <PillGroup
+                      value={language}
+                      options={LANGUAGES}
+                      onChange={(v) => setLanguage(v as Lang)}
+                      ariaLabel="language"
+                    />
+                  </div>
+
+                  <div className={styles.controlRow}>
+                    <label className={styles.controlLabel} htmlFor="voice">
+                      voice
+                    </label>
+                    <select
+                      id="voice"
+                      className="nm-input"
+                      value={effectiveVoiceId}
+                      disabled={voiceStatus !== "ready" || langVoices.length === 0}
+                      onChange={(e) => setVoiceId(e.target.value)}
+                    >
+                      {voiceStatus === "loading" && <option>loading voices…</option>}
+                      {voiceStatus === "ready" &&
+                        langVoices.map((v) => (
+                          <option key={v.uid} value={v.uid}>
+                            {voiceLabel(v)}
+                          </option>
+                        ))}
+                      {(voiceStatus === "unconfigured" ||
+                        voiceStatus === "error") && (
+                        <option>unavailable</option>
+                      )}
+                    </select>
+                  </div>
+
+                  {voiceStatus === "unconfigured" && (
+                    <div className={styles.noticeBox}>
+                      Gradium isn&rsquo;t configured on this server (no{" "}
+                      <code>GRADIUM_API_KEY</code>). Letters will use the local
+                      Kokoro voice.
+                    </div>
+                  )}
+                  {voiceStatus === "error" && (
+                    <div className={styles.noticeBox}>
+                      Couldn&rsquo;t reach Gradium. Letters will fall back to the
+                      local Kokoro voice.
+                    </div>
+                  )}
+                </>
+              )}
+
+              {fallbackNotice && (
+                <div className={styles.noticeBox} role="status">
+                  Gradium was unavailable — this letter used the local Kokoro
+                  voice.
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="section">
@@ -479,12 +678,15 @@ export default function TextPage() {
               </div>
             )}
 
-            {!hasLoadedOnce && tts.phase !== "loading" && tts.phase !== "error" && (
-              <p className={styles.firstTimeNote}>
-                first generation downloads the voice model (~80&nbsp;MB).
-                only happens once.
-              </p>
-            )}
+            {engineId === "kokoro" &&
+              !hasLoadedOnce &&
+              tts.phase !== "loading" &&
+              tts.phase !== "error" && (
+                <p className={styles.firstTimeNote}>
+                  first generation downloads the voice model (~80&nbsp;MB).
+                  only happens once.
+                </p>
+              )}
 
           </div>
 

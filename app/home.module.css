@@ -163,6 +163,16 @@
   letter-spacing: 0.005em;
 }
 
+.cardMade {
+  margin-top: 0.5rem;
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-dim);
+  opacity: 0.4;
+  text-transform: lowercase;
+}
+
 .arr {
   transition: transform 0.2s cubic-bezier(0.3, 0.1, 0.25, 1);
 }

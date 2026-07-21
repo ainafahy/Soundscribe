@@ -14,7 +14,14 @@
  */
 
 import { Syne_Tactile } from "next/font/google";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -161,6 +168,48 @@ const WORDMARK = "Soundscribe";
 /** Header portfolio link. TODO: confirm Aïna's real portfolio URL. */
 const PORTFOLIO_URL = "https://ainafahy.com";
 
+/**
+ * Metallic "liquid-metal" action button (layered pillow shading).
+ * Renders an <a> when `href` is given, otherwise a <button>. The nested
+ * outer/inner/span structure is what produces the pressed-in gloss on hover.
+ */
+function MetalButton({
+  children,
+  wide = false,
+  href,
+  download,
+  onClick,
+  disabled,
+}: {
+  children: ReactNode;
+  wide?: boolean;
+  href?: string;
+  download?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  const cls = `${styles.metalBtn} ${wide ? styles.metalBtnWide : ""}`;
+  const inner = (
+    <span className={styles.metalBtnOuter}>
+      <span className={styles.metalBtnInner}>
+        <span className={syneTactile.className}>{children}</span>
+      </span>
+    </span>
+  );
+  if (href) {
+    return (
+      <a className={cls} href={href} download={download} onClick={onClick}>
+        {inner}
+      </a>
+    );
+  }
+  return (
+    <button className={cls} onClick={onClick} disabled={disabled}>
+      {inner}
+    </button>
+  );
+}
+
 export default function MachinePage() {
   const mountRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>("landing");
@@ -194,6 +243,8 @@ export default function MachinePage() {
 
   const machineRef = useRef<TaxMachineControls | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
+  const glossRef = useRef<HTMLDivElement>(null);
 
   // camera rig
   const desiredPos = useRef(new THREE.Vector3(...POSES.far.pos));
@@ -545,6 +596,33 @@ export default function MachinePage() {
     if (phaseRef.current === "done" && pngUrl) setViewing(true);
   }, [pngUrl]);
 
+  // ------------------------------------------------------------- letter tilt
+  // Mouse-tracked 3D tilt + a gloss highlight that follows the cursor, giving
+  // the printed letter a glossy, plastic-laminated feel.
+  const handleTiltMove = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    const el = tiltRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width;
+    const py = (e.clientY - r.top) / r.height;
+    el.style.transform = `perspective(1400px) rotateX(${(0.5 - py) * 12}deg) rotateY(${
+      (px - 0.5) * 12
+    }deg)`;
+    const gloss = glossRef.current;
+    if (gloss) {
+      gloss.style.background = `radial-gradient(160px 160px at ${px * 100}% ${
+        py * 100
+      }%, rgba(255,255,255,0.55), rgba(255,255,255,0.14) 35%, transparent 66%)`;
+      gloss.style.opacity = "1";
+    }
+  }, []);
+
+  const handleTiltLeave = useCallback(() => {
+    const el = tiltRef.current;
+    if (el) el.style.transform = "perspective(1400px) rotateX(0deg) rotateY(0deg)";
+    if (glossRef.current) glossRef.current.style.opacity = "0";
+  }, []);
+
   const closeViewer = useCallback(() => setViewing(false), []);
 
   const beginApproachRef = useRef(beginApproach);
@@ -783,10 +861,8 @@ export default function MachinePage() {
       {/* wordmark + credits live BEHIND the transparent canvas */}
       <div className={`${styles.wordmarkLayer} ${landing ? "" : styles.hidden}`}>
         <div className={`${styles.wordmark} ${syneTactile.className}`}>{WORDMARK}</div>
-        <p className={styles.credits}>
-          Concept by <a href="https://www.tiktok.com/@jenpaperheart" target="_blank" rel="noreferrer">Jen Cantwell</a>. Original Python tool
-          by <a href="https://github.com/Amustache" target="_blank" rel="noreferrer">@Amustache</a>. Ported &amp; redesigned by Aïna Fahy.{" "}
-          <a href="https://github.com" target="_blank" rel="noreferrer">Source on GitHub</a>. MIT licensed.
+        <p className={styles.tagline}>
+          Your words become sound, and sound becomes ink.
         </p>
       </div>
 
@@ -803,7 +879,7 @@ export default function MachinePage() {
             target="_blank"
             rel="noreferrer"
           >
-            More about me
+            About the author
           </a>
         </div>
       </header>
@@ -859,7 +935,7 @@ export default function MachinePage() {
 
         <div className={styles.aboutLinks}>
           <a href="https://github.com/ainafahy/Soundscribe" target="_blank" rel="noreferrer">Source on GitHub</a>
-          <a href={PORTFOLIO_URL} target="_blank" rel="noreferrer">More about me</a>
+          <a href={PORTFOLIO_URL} target="_blank" rel="noreferrer">About the author</a>
         </div>
       </aside>
 
@@ -927,51 +1003,40 @@ export default function MachinePage() {
               </div>
             </div>
             <div className={`${styles.sendBar} ${swallowing ? styles.swallow : ""}`}>
-              <button
-                className={`${styles.btnWide} ${syneTactile.className}`}
-                onClick={send}
-                disabled={!message.trim() || swallowing}
-              >
+              <MetalButton wide onClick={send} disabled={!message.trim() || swallowing}>
                 {swallowing ? "Sending…" : "Send"}
-              </button>
+              </MetalButton>
             </div>
           </div>
         )}
 
         {viewing && pngUrl && (
           <div className={styles.viewerWrap} onClick={closeViewer}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              className={styles.viewerImage}
-              src={pngUrl}
-              alt="Your sound letter"
+            <div
+              className={styles.letterTilt}
+              ref={tiltRef}
+              onMouseMove={handleTiltMove}
+              onMouseLeave={handleTiltLeave}
               onClick={(e) => e.stopPropagation()}
-            />
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className={styles.viewerImage} src={pngUrl} alt="Your sound letter" />
+              <div className={styles.letterGrain} aria-hidden="true" />
+              <div className={styles.letterGloss} ref={glossRef} aria-hidden="true" />
+            </div>
             <div className={styles.viewerActions} onClick={(e) => e.stopPropagation()}>
-              <a
-                className={`${styles.btn} ${syneTactile.className}`}
-                href={pngUrl}
-                download="soundscribe-letter.png"
-              >
+              <MetalButton href={pngUrl} download="soundscribe-letter.png">
                 Download letter
-              </a>
-              <button className={`${styles.btn} ${syneTactile.className}`} onClick={closeViewer}>
-                Close
-              </button>
+              </MetalButton>
+              <MetalButton onClick={closeViewer}>Close</MetalButton>
             </div>
           </div>
         )}
 
         <div className={`${styles.doneBar} ${phase === "done" && !viewing ? styles.visible : ""}`}>
-          <button className={`${styles.btn} ${syneTactile.className}`} onClick={replay}>
-            Replay voice
-          </button>
-          <button className={`${styles.btn} ${syneTactile.className}`} onClick={viewLetter}>
-            View letter
-          </button>
-          <button className={`${styles.btn} ${syneTactile.className}`} onClick={writeAnother}>
-            Write another
-          </button>
+          <MetalButton onClick={replay}>Replay voice</MetalButton>
+          <MetalButton onClick={viewLetter}>View letter</MetalButton>
+          <MetalButton onClick={writeAnother}>Write another</MetalButton>
         </div>
       </div>
     </div>

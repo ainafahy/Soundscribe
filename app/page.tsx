@@ -40,6 +40,7 @@ export default function Home() {
             <span className={styles.cardCta}>
               open the image tool <span className={styles.arr}>&rarr;</span>
             </span>
+            <span className={styles.cardMade}>made with love in Soundscribe</span>
           </div>
         </Link>
 
@@ -64,6 +65,7 @@ export default function Home() {
             <span className={styles.cardCta}>
               open the text tool <span className={styles.arr}>&rarr;</span>
             </span>
+            <span className={styles.cardMade}>made with love in Soundscribe</span>
           </div>
         </Link>
       </section>

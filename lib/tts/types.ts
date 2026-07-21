@@ -1,10 +1,12 @@
 /**
- * TTS engine abstraction. The Gradium voice API is the sole engine; the
- * interface is kept so the letter / waveform / PDF pipeline talks to audio as
- * a Float32Array + sample rate rather than to a specific provider.
+ * TTS engine abstraction. The letter / waveform / PDF pipeline talks to audio
+ * as a Float32Array + sample rate rather than to a specific provider. Engines:
+ * - "gradium": paid Gradium API (production default)
+ * - "pocket":  local Kyutai Pocket TTS server (free, dev)
+ * - "mock":    offline synthetic speech-shaped audio (free, dev default)
  */
 
-export type EngineId = "gradium";
+export type EngineId = "gradium" | "mock" | "pocket";
 
 /** Languages Gradium supports (auto-detected from the letter text). */
 export type Lang = "en" | "fr" | "de" | "es" | "pt";

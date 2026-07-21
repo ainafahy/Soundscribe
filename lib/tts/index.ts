@@ -1,12 +1,35 @@
 /**
- * TTS entry point. Gradium is the only engine; `ttsEngine` is it. The
- * `TTSEngine` interface is retained so callers depend on the abstraction
- * (audio as Float32Array + sample rate) rather than the provider.
+ * TTS entry point. The active engine is selected at build time via
+ * NEXT_PUBLIC_TTS_ENGINE (mock | pocket | gradium):
+ * - dev default: "mock" — no network, no API cost
+ * - production default: "gradium"
+ * Callers depend on the abstraction (audio as Float32Array + sample rate)
+ * rather than the provider.
  */
 
 import { gradiumEngine } from "./gradiumEngine";
-import type { TTSEngine } from "./types";
+import { mockEngine } from "./mockEngine";
+import { pocketEngine } from "./pocketEngine";
+import type { EngineId, TTSEngine } from "./types";
 
-export const ttsEngine: TTSEngine = gradiumEngine;
+function resolveEngineId(): EngineId {
+  const raw = process.env.NEXT_PUBLIC_TTS_ENGINE?.toLowerCase();
+  if (raw === "gradium" || raw === "pocket" || raw === "mock") return raw;
+  // Safest defaults: never call the paid API unless explicitly selected in dev.
+  return process.env.NODE_ENV === "production" ? "gradium" : "mock";
+}
+
+function engineFor(id: EngineId): TTSEngine {
+  switch (id) {
+    case "gradium":
+      return gradiumEngine;
+    case "mock":
+      return mockEngine;
+    case "pocket":
+      return pocketEngine;
+  }
+}
+
+export const ttsEngine: TTSEngine = engineFor(resolveEngineId());
 
 export * from "./types";

@@ -174,9 +174,12 @@
   right: 0;
   z-index: 10;
   height: 100%;
-  width: min(460px, 92vw);
-  background: #f3efe5;
-  box-shadow: -24px 0 70px rgba(20, 18, 14, 0.32);
+  width: min(540px, 92vw);
+  background: rgba(243, 239, 229, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: -24px 0 70px rgba(20, 18, 14, 0.16);
   padding: 68px 44px 44px;
   overflow-y: auto;
   transform: translateX(100%);

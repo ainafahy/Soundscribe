@@ -819,28 +819,46 @@ export default function MachinePage() {
         </button>
         <h2 className={`${styles.aboutTitle} ${syneTactile.className}`}>Soundscribe</h2>
         <p className={styles.aboutLede}>Your words become sound, and sound becomes ink.</p>
+
+        <h3 className={styles.aboutH3}>What is it?</h3>
         <p>
-          Write a short letter and the Telescribe reads it aloud in a soft synthetic
-          voice — then prints the <em>waveform</em>&nbsp;of that speech as a keepsake you can
-          download. Every letter looks and sounds a little different, because it&apos;s made
-          from the shape of a voice.
+          Write a short letter and Soundscribe reads it aloud then prints the waveform of that speech as a letter you can keep. Every letter looks and sounds a little different, because it&apos;s made from the shape of your words.
         </p>
-        <h3 className={styles.aboutH3}>The lineage</h3>
+
+        <h3 className={styles.aboutH3}>Where did you get this idea?</h3>
         <p>
-          Concept by{" "}
-          <a href="https://www.tiktok.com/@jenpaperheart" target="_blank" rel="noreferrer">Jen Cantwell</a>, whose
-          &ldquo;Letter Home&rdquo; turned voice into visual waveforms. The original Python tool was
-          built by{" "}
-          <a href="https://github.com/Amustache" target="_blank" rel="noreferrer">@Amustache</a>, and this
-          version was ported &amp; redesigned by Aïna Fahy as an interactive 3D machine.
+          In 2010, Scottish artist{" "}
+          <a href="https://www.flickr.com/photos/jencantwell/6637556169/in/album-72157628722284255" target="_blank" rel="noreferrer">Jen Cantwell</a> made a piece called Letter Home. It imagined a migrated bird writing home, its voice rendered as waveforms on paper. It became viral on Tumblr years later.
         </p>
+        <p>
+          Then 5 years ago, a developer who goes by{" "}
+          <a href="https://github.com/Amustache" target="_blank" rel="noreferrer">@Amustache</a> saw the piece online and built{" "}
+          <a href="https://github.com/Amustache/Cantwell" target="_blank" rel="noreferrer">Cantwell</a>: a Python CLI tool that converts text-to-speech audio into visual soundwave PDFs. He named it after her. That tool is the technical ancestor of everything here.
+        </p>
+        <p>
+          I went through a rabbithole on soundwaves one night and found Jen&apos;s art and Amustache&apos;s github, and I thought this project needed a place where people could also write their own letter. So I built soundscribe.
+        </p>
+
         <h3 className={styles.aboutH3}>How it&apos;s built</h3>
         <p>
-          A procedural Three.js typewriter, a browser text-to-speech engine, and a
-          waveform renderer — all client-side. Open source and MIT licensed.
+          I used Cantwell as a base, but ported the whole thing from Python to TypeScript, running fully client-side in Next.js. The core algorithm stayed the same, I just rewrote it so it runs in the browser instead of a server.
         </p>
+        <p>
+          For the TTS I&apos;m using my own voice that I cloned with{" "}
+          <a href="https://gradium.ai/?tab=tts#demos" target="_blank" rel="noreferrer">Gradium</a>, and it falls back on Kyutai&apos;s{" "}
+          <a href="https://kyutai.org/blog/2026-01-13-pocket-tts/" target="_blank" rel="noreferrer">Pocket TTS</a> when I run out of credits lol.
+        </p>
+        <p>
+          For the Three.js I used an open source repo from hoainho called{" "}
+          <a href="https://github.com/hoainho/img2threejs" target="_blank" rel="noreferrer">img2threejs</a>.
+        </p>
+
+        <p style={{ marginTop: "1.5em", fontSize: "0.9em", opacity: 0.7 }}>
+          Open source and MIT licensed.
+        </p>
+
         <div className={styles.aboutLinks}>
-          <a href="https://github.com" target="_blank" rel="noreferrer">Source on GitHub</a>
+          <a href="https://github.com/ainafahy/Soundscribe" target="_blank" rel="noreferrer">Source on GitHub</a>
           <a href={PORTFOLIO_URL} target="_blank" rel="noreferrer">More about me</a>
         </div>
       </aside>

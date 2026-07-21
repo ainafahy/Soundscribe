@@ -858,6 +858,38 @@ export default function MachinePage() {
     setTimeout(() => textareaRef.current?.focus(), 350);
   }, [flyTo]);
 
+  // Clicking the header wordmark returns to the initial landing view.
+  const resetToLanding = useCallback(() => {
+    playClick();
+    // stop anything still playing / streaming
+    cancelRef.current?.();
+    liveSourcesRef.current.forEach((s) => {
+      try {
+        s.stop();
+      } catch {}
+    });
+    liveSourcesRef.current = [];
+    try {
+      replaySourceRef.current?.stop();
+    } catch {}
+
+    setViewing(false);
+    setAboutOpen(false);
+    setSwallowing(false);
+    setStatusLine("");
+    setMessage("");
+
+    const machine = machineRef.current;
+    machine?.spaceBar.setLabel(null);
+    machine?.lcd.setLines("TELESCRIBE", "READY");
+    machine?.paperOut.reset();
+    machine?.paperOut.setProgress(0);
+
+    rigApiRef.current?.exitFree();
+    setPhaseBoth("landing");
+    flyTo("far");
+  }, [flyTo]);
+
   // ------------------------------------------------------------- render
   const landing = phase === "landing";
   const typing = phase === "typing";
@@ -882,7 +914,14 @@ export default function MachinePage() {
 
       {/* header — appears once the user has entered the experience */}
       <header className={`${styles.header} ${!landing && ready ? styles.headerShown : ""}`}>
-        <div className={`${styles.headerLogo} ${syneTactile.className}`}>Soundscribe</div>
+        <button
+          type="button"
+          className={`${styles.headerLogo} ${syneTactile.className}`}
+          onClick={resetToLanding}
+          aria-label="Back to start"
+        >
+          Soundscribe
+        </button>
         <div className={styles.headerActions}>
           <MetalButton small onClick={() => setAboutOpen(true)}>
             About

@@ -124,10 +124,20 @@
   pointer-events: auto;
 }
 .headerLogo {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
   font-size: 30px;
   line-height: 1;
   color: #141210;
   user-select: none;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+.headerLogo:hover {
+  opacity: 0.6;
 }
 .headerActions {
   display: flex;

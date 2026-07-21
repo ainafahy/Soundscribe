@@ -159,7 +159,9 @@
   position: fixed;
   inset: 0;
   z-index: 9;
-  background: rgba(20, 18, 14, 0.4);
+  background: rgba(20, 18, 14, 0.28);
+  /* NOTE: backdrop-filter is applied INLINE in page.tsx — this project's CSS
+     pipeline strips backdrop-filter from CSS-module output. */
   opacity: 0;
   pointer-events: none;
   transition: opacity 350ms ease;
@@ -176,11 +178,22 @@
   max-height: 88vh;
   width: min(520px, calc(100vw - 48px));
   border-radius: 26px;
-  background: rgba(243, 239, 229, 0.72);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 30px 80px rgba(20, 18, 14, 0.28), 0 2px 10px rgba(20, 18, 14, 0.12);
+  /* diagonal glass sheen layered over a translucent tint; the low alpha lets
+     the second blur pass (over the already-blurred backdrop) read as frost */
+  background:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.35),
+      rgba(255, 255, 255, 0.06) 42%,
+      rgba(255, 255, 255, 0) 72%
+    ),
+    rgba(243, 239, 229, 0.5);
+  /* backdrop-filter applied INLINE in page.tsx (stripped from module CSS here) */
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow:
+    0 30px 80px rgba(20, 18, 14, 0.3),
+    0 2px 10px rgba(20, 18, 14, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
   padding: 60px 44px 44px;
   overflow-y: auto;
   opacity: 0;

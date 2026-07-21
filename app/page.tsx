@@ -170,6 +170,14 @@ const WORDMARK = "Soundscribe";
 const PORTFOLIO_URL = "https://ainafahy.com";
 
 /**
+ * Frosted-glass blur for the About overlay. Applied INLINE (not via the CSS
+ * module) because this project's CSS pipeline strips `backdrop-filter` from
+ * module output. The backdrop blurs the whole scene; the panel frosts on top.
+ */
+const ABOUT_BACKDROP_BLUR = "blur(7px) saturate(115%)";
+const ABOUT_PANEL_BLUR = "blur(32px) saturate(175%)";
+
+/**
  * Metallic "liquid-metal" action button (layered pillow shading).
  * Renders an <a> when `href` is given, otherwise a <button>. The nested
  * outer/inner/span structure is what produces the pressed-in gloss on hover.
@@ -885,9 +893,18 @@ export default function MachinePage() {
       {/* About side panel */}
       <div
         className={`${styles.aboutBackdrop} ${aboutOpen ? styles.open : ""}`}
+        style={
+          aboutOpen
+            ? { backdropFilter: ABOUT_BACKDROP_BLUR, WebkitBackdropFilter: ABOUT_BACKDROP_BLUR }
+            : undefined
+        }
         onClick={() => setAboutOpen(false)}
       />
-      <aside className={`${styles.aboutPanel} ${aboutOpen ? styles.open : ""}`} aria-hidden={!aboutOpen}>
+      <aside
+        className={`${styles.aboutPanel} ${aboutOpen ? styles.open : ""}`}
+        style={{ backdropFilter: ABOUT_PANEL_BLUR, WebkitBackdropFilter: ABOUT_PANEL_BLUR }}
+        aria-hidden={!aboutOpen}
+      >
         <button className={styles.aboutClose} onClick={() => setAboutOpen(false)} aria-label="Close">
           ×
         </button>

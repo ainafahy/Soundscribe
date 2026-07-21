@@ -47,6 +47,7 @@ import { canvasToPngBlob } from "@/lib/renderPng";
 import { concatFloat32 } from "@/lib/tts/pcm";
 import { ttsEngine, type SynthRequest, type SynthResult } from "@/lib/tts";
 import { getCached, synthKey, synthQueue } from "@/lib/tts/fieldCache";
+import { playClick } from "@/lib/ui/clickSound";
 import styles from "./machine.module.css";
 
 const syneTactile = Syne_Tactile({ weight: "400", subsets: ["latin"] });
@@ -176,6 +177,7 @@ const PORTFOLIO_URL = "https://ainafahy.com";
 function MetalButton({
   children,
   wide = false,
+  small = false,
   href,
   download,
   onClick,
@@ -183,12 +185,19 @@ function MetalButton({
 }: {
   children: ReactNode;
   wide?: boolean;
+  small?: boolean;
   href?: string;
   download?: string;
   onClick?: () => void;
   disabled?: boolean;
 }) {
-  const cls = `${styles.metalBtn} ${wide ? styles.metalBtnWide : ""}`;
+  const cls = `${styles.metalBtn} ${wide ? styles.metalBtnWide : ""} ${
+    small ? styles.metalBtnSmall : ""
+  }`;
+  const handleClick = () => {
+    playClick();
+    onClick?.();
+  };
   const inner = (
     <span className={styles.metalBtnOuter}>
       <span className={styles.metalBtnInner}>
@@ -198,13 +207,13 @@ function MetalButton({
   );
   if (href) {
     return (
-      <a className={cls} href={href} download={download} onClick={onClick}>
+      <a className={cls} href={href} download={download} onClick={handleClick}>
         {inner}
       </a>
     );
   }
   return (
-    <button className={cls} onClick={onClick} disabled={disabled}>
+    <button className={cls} onClick={handleClick} disabled={disabled}>
       {inner}
     </button>
   );
@@ -861,26 +870,15 @@ export default function MachinePage() {
       {/* wordmark + credits live BEHIND the transparent canvas */}
       <div className={`${styles.wordmarkLayer} ${landing ? "" : styles.hidden}`}>
         <div className={`${styles.wordmark} ${syneTactile.className}`}>{WORDMARK}</div>
-        <p className={styles.tagline}>
-          Your words become sound, and sound becomes ink.
-        </p>
       </div>
 
       {/* header — appears once the user has entered the experience */}
       <header className={`${styles.header} ${!landing && ready ? styles.headerShown : ""}`}>
         <div className={`${styles.headerLogo} ${syneTactile.className}`}>Soundscribe</div>
         <div className={styles.headerActions}>
-          <button className={styles.headerBtn} onClick={() => setAboutOpen(true)}>
+          <MetalButton small onClick={() => setAboutOpen(true)}>
             About
-          </button>
-          <a
-            className={styles.headerBtn}
-            href={PORTFOLIO_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
-            About the author
-          </a>
+          </MetalButton>
         </div>
       </header>
 

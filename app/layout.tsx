@@ -9,7 +9,7 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Soundscribe — visual soundwaves from image & text",
+  title: "Soundscribe — Your words become soundwaves",
   description:
     "A browser-native tool for turning photographs and text into visual soundwave art. No backend, no tracking.",
   icons: {

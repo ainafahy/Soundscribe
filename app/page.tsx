@@ -325,6 +325,26 @@ export default function MachinePage() {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
     const camera = new THREE.PerspectiveCamera(32, mount.clientWidth / mount.clientHeight, 0.1, 500);
+    // The 32° vertical FOV frames the machine for landscape screens. On a
+    // portrait phone that crops the machine hard (reads as "zoomed in"), so
+    // below the design aspect we widen the vertical FOV to keep the same
+    // horizontal field of view instead.
+    const BASE_FOV = 32;
+    const BASE_ASPECT = 1.6;
+    const MAX_FOV_BOOST = 1.9; // full compensation makes the machine tiny; cap it
+    const applyFraming = () => {
+      const aspect = mount.clientWidth / Math.max(1, mount.clientHeight);
+      camera.aspect = aspect;
+      if (aspect < BASE_ASPECT) {
+        const boost = Math.min(BASE_ASPECT / aspect, MAX_FOV_BOOST);
+        const halfH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * boost;
+        camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(halfH));
+      } else {
+        camera.fov = BASE_FOV;
+      }
+      camera.updateProjectionMatrix();
+    };
+    applyFraming();
     camera.position.set(...POSES.far.pos);
     const camPos = camera.position.clone();
     const camTarget = new THREE.Vector3(...POSES.far.target);
@@ -419,6 +439,10 @@ export default function MachinePage() {
     const onWheel = () => {
       if (phaseRef.current === "landing" && readyRef.current) beginApproachRef.current();
     };
+    // touch equivalent of the scroll nudge: a swipe on the landing advances
+    const onTouchMove = () => {
+      if (phaseRef.current === "landing" && readyRef.current) beginApproachRef.current();
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       const p = phaseRef.current;
       if (!readyRef.current) return;
@@ -437,6 +461,7 @@ export default function MachinePage() {
     renderer.domElement.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
     window.addEventListener("keydown", onKeyDown);
 
     const clock = new THREE.Clock();
@@ -512,8 +537,7 @@ export default function MachinePage() {
     loop();
 
     const onResize = () => {
-      camera.aspect = mount.clientWidth / mount.clientHeight;
-      camera.updateProjectionMatrix();
+      applyFraming();
       renderer.setSize(mount.clientWidth, mount.clientHeight);
     };
     window.addEventListener("resize", onResize);
@@ -523,6 +547,7 @@ export default function MachinePage() {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("keydown", onKeyDown);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);

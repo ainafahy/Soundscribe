@@ -1,14 +1,33 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
+// Absolute base for OG/Twitter image URLs. Auto-detects the Vercel deployment
+// URL; override with NEXT_PUBLIC_SITE_URL to pin a custom domain.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Soundscribe — visual soundwaves from image & text",
   description:
     "A browser-native tool for turning photographs and text into visual soundwave art. No backend, no tracking.",
+  icons: {
+    icon: "/favicon.png",
+    apple: "/favicon.png",
+  },
   openGraph: {
     title: "Soundscribe",
     description:
       "Turn images and text into visual soundwaves. Runs entirely in your browser.",
+    images: [{ url: "/preview.png", width: 2034, height: 1250, alt: "Soundscribe" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Soundscribe",
+    description:
+      "Turn images and text into visual soundwaves. Runs entirely in your browser.",
+    images: ["/preview.png"],
   },
 };
 

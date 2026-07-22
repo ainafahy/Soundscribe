@@ -976,8 +976,8 @@ export default function MachinePage() {
         </p>
         <p>
           For the TTS I&apos;m using my own voice that I cloned with{" "}
-          <a href="https://gradium.ai/?tab=tts#demos" target="_blank" rel="noreferrer">Gradium</a>, and it falls back on Kyutai&apos;s{" "}
-          <a href="https://kyutai.org/blog/2026-01-13-pocket-tts/" target="_blank" rel="noreferrer">Pocket TTS</a> when I run out of credits lol.
+          <a href="https://gradium.ai/?tab=tts#demos" target="_blank" rel="noreferrer">Gradium</a>, and it falls back on{" "}
+          <a href="https://github.com/hexgrad/kokoro" target="_blank" rel="noreferrer">Kokoro</a> when I run out of credits lol.
         </p>
         <p>
           For the Three.js I used an open source repo from hoainho called{" "}

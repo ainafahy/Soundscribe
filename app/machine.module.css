@@ -7,7 +7,8 @@
   --m-ink: #2c2b28;
   --m-btn-text: #16233d;
   position: relative;
-  height: 100vh;
+  height: 100vh; /* fallback */
+  height: 100dvh; /* mobile: track the collapsing URL bar */
   overflow: hidden;
   background:
     radial-gradient(120% 90% at 50% 8%, #e6e1d5 0%, var(--m-bg) 58%, #cfc8b8 100%);
@@ -697,4 +698,103 @@
   color: var(--m-ink);
   opacity: 0.7;
   user-select: none;
+}
+
+/* ---- mobile ---- */
+@media (max-width: 700px) {
+  /* the wordmark is sized for wide screens; rein it in so it isn't clipped */
+  .loaderWord,
+  .wordmark {
+    font-size: clamp(38px, 14vw, 64px);
+    transform: translateY(-4vh);
+  }
+
+  .header {
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  }
+  .headerLogo {
+    font-size: 24px;
+  }
+
+  /* About: side panel becomes a full-width sheet */
+  .aboutPanel {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: 86vh;
+    max-height: 86dvh;
+    padding: 50px 24px 30px;
+    border-radius: 22px;
+    font-size: 14px;
+  }
+  .aboutTitle {
+    font-size: 36px;
+  }
+
+  /* letter card: top-anchored (keyboard eats the bottom half), tighter chrome.
+     16px inputs are load-bearing — anything smaller makes iOS Safari zoom the
+     whole page on focus and leave it zoomed. */
+  .letterWrap {
+    justify-content: flex-start;
+    padding: calc(64px + env(safe-area-inset-top)) 0 12px;
+    gap: 12px;
+  }
+  .letterCard {
+    width: calc(100vw - 28px);
+    max-height: calc(100vh - 200px);
+    max-height: calc(100dvh - 200px);
+    padding: 24px 20px 20px;
+    font-size: 16px;
+    border-radius: 12px;
+  }
+  .sendBar {
+    width: calc(100vw - 28px);
+  }
+  .addressBlock .fieldInput {
+    max-width: 220px;
+  }
+  .letterBody {
+    min-height: 110px;
+  }
+
+  /* done bar: three buttons don't fit in a row */
+  .doneBar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    width: calc(100vw - 24px);
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  /* letter viewer */
+  .viewerWrap {
+    padding: 16px;
+    gap: 14px;
+  }
+  .viewerImage {
+    max-width: calc(100vw - 36px);
+    max-height: 68vh;
+    max-height: 68dvh;
+    border-radius: 16px;
+  }
+  .letterTilt,
+  .letterGrain,
+  .letterGloss {
+    border-radius: 16px;
+  }
+  .viewerActions {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .scrollPill {
+    bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+  .statusChip {
+    top: calc(64px + env(safe-area-inset-top));
+  }
+  .metalBtn {
+    font-size: 16px;
+  }
 }

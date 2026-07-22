@@ -1,5 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
+
+// Mobile: fill the notch (safe-area handled in CSS), and let the on-screen
+// keyboard shrink the layout viewport so the letter card stays reachable.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
 
 // Absolute base for OG/Twitter image URLs. Auto-detects the Vercel deployment
 // URL; override with NEXT_PUBLIC_SITE_URL to pin a custom domain.

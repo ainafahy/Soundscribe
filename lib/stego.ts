@@ -217,7 +217,8 @@ export function embedLetterPayload(
   ctx.putImageData(image, 0, 0);
 }
 
-function isLetterPayload(value: unknown): value is LetterPayload {
+/** Shared with lib/watermark.ts — both channels carry the same payload shape. */
+export function isLetterPayload(value: unknown): value is LetterPayload {
   if (!value || typeof value !== "object") return false;
   const p = value as Record<string, unknown>;
   if (p.v !== 1 || p.app !== "soundscribe") return false;

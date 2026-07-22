@@ -6,6 +6,7 @@
  */
 
 import { canvasToPngBlob } from "./renderPng";
+import { WATERMARK_COLS } from "./watermark";
 
 /** Letter geometry (square). All values are canvas px. */
 export const LETTER = {
@@ -79,7 +80,11 @@ export function composeLetterCanvas(rows: MachineLetterRow[]): HTMLCanvasElement
     contentBottom = Math.max(contentBottom, cursor + row.canvas.height);
     cursor += lineH + (row.gapAfter ?? 0);
   }
-  const height = Math.max(size, Math.ceil(contentBottom + padBottom));
+  // Pad the height to a whole number of watermark blocks so the block grid's
+  // aspect-derived row count re-rounds identically after a messaging app
+  // rescales the image (see lib/watermark.ts).
+  const blockPx = size / WATERMARK_COLS;
+  const height = Math.ceil(Math.max(size, contentBottom + padBottom) / blockPx) * blockPx;
 
   const canvas = document.createElement("canvas");
   canvas.width = size;

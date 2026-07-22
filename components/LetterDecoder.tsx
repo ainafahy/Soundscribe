@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * LetterDecoder — upload a previously generated Soundscribe "sound letter" PNG
+ * LetterDecoder — upload a previously generated Soundscribe "sound letter"
  * and reveal the hidden message. The waveform image slowly dissolves to expose
  * the written letter underneath. No audio, no TTS — decoding is entirely local
- * and credit-free (see lib/stego.ts for the embed format).
+ * and credit-free. Two hidden channels are tried in order: the exact LSB copy
+ * (lib/stego.ts, pristine PNGs) and the compression-tolerant watermark
+ * (lib/watermark.ts, JPEG/resized copies from messaging apps).
  */
 
 import { Syne_Tactile } from "next/font/google";
@@ -17,6 +19,7 @@ import {
   type DragEvent,
 } from "react";
 import { extractLetterPayload, type LetterPayload, type StegoPixels } from "@/lib/stego";
+import { extractLetterWatermark } from "@/lib/watermark";
 import styles from "@/app/machine.module.css";
 
 const syneTactile = Syne_Tactile({ weight: "400", subsets: ["latin"] });
@@ -91,18 +94,22 @@ export default function LetterDecoder({
 
   const handleFile = useCallback(
     async (file: File) => {
-      if (file.type !== "image/png" && !/\.png$/i.test(file.name)) {
-        flashToast("sound letters are PNG files");
+      const isImage =
+        /^image\/(png|jpeg|webp)$/.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name);
+      if (!isImage) {
+        flashToast("that doesn't look like a sound letter image");
         return;
       }
       setStatus("decoding");
       try {
         const pixels = await pixelsFromFile(file);
-        const found = extractLetterPayload(pixels);
+        // Exact LSB channel first (pristine PNGs), then the compression-
+        // tolerant watermark (JPEG/resized copies from messaging apps).
+        const found = extractLetterPayload(pixels) ?? (await extractLetterWatermark(pixels));
         if (!found) {
           setStatus("idle");
           flashToast(
-            "no hidden letter found — this image may have been resized, screenshotted, or made before decoding existed",
+            "no hidden letter found — screenshots and cropped copies can't be decoded, and letters made before decoding existed carry no message",
           );
           return;
         }
@@ -202,7 +209,7 @@ export default function LetterDecoder({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png"
+              accept="image/png,image/jpeg,image/webp"
               onChange={onFileInputChange}
             />
             <span className={styles.decoderDropIcon}>{status === "decoding" ? "◌" : "+"}</span>

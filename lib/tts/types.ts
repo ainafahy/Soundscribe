@@ -6,7 +6,7 @@
  * - "mock":    offline synthetic speech-shaped audio (free, dev default)
  */
 
-export type EngineId = "gradium" | "mock" | "pocket";
+export type EngineId = "gradium" | "mock" | "pocket" | "kokoro";
 
 /** Languages Gradium supports (auto-detected from the letter text). */
 export type Lang = "en" | "fr" | "de" | "es" | "pt";

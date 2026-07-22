@@ -6,9 +6,9 @@
  * Callers depend on the abstraction (audio as Float32Array + sample rate)
  * rather than the provider.
  *
- * "gradium" resolves to the Gradium → Pocket fallback engine: it uses the paid
+ * "gradium" resolves to the Gradium → Kokoro fallback engine: it uses the paid
  * Gradium voice until credits run out, then automatically switches to the free
- * Kyutai Pocket TTS server for the rest of the session.
+ * in-browser Kokoro model (kokoro-js) for the rest of the session.
  */
 
 import { fallbackEngine } from "./fallbackEngine";
@@ -26,7 +26,7 @@ function resolveEngineId(): EngineId {
 function engineFor(id: EngineId): TTSEngine {
   switch (id) {
     case "gradium":
-      // Gradium primary + automatic Pocket fallback when credits are exhausted.
+      // Gradium primary + automatic Kokoro fallback when credits are exhausted.
       return fallbackEngine;
     case "mock":
       return mockEngine;

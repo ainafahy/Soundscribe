@@ -1,21 +1,21 @@
 /**
- * Gradium → Pocket fallback engine.
+ * Gradium → Kokoro fallback engine.
  *
  * Uses the paid Gradium voice (Aïna's clone) as the primary. When Gradium runs
  * out of credits — detected proactively via /api/gradium/credits on ensureReady,
  * or reactively when a call fails with a quota/payment error — it switches to
- * the free Kyutai Pocket TTS server for the rest of the session.
+ * the in-browser Kokoro model (kokoro-js, WASM/WebGPU) for the rest of the
+ * session. Kokoro needs no server: the ~80MB model downloads to the browser the
+ * first time the fallback fires, then is cached.
  *
  * It masquerades as `id: "gradium"` so the app keeps selecting the Gradium
- * (Aïna) voice; when a call actually routes to Pocket, the voice id is remapped
- * to the configured Pocket voice (Gradium voice ids don't exist on Pocket).
- *
- * Requires a reachable Pocket server (POCKET_TTS_URL, proxied via
- * /api/pocket/tts) for the fallback to produce audio.
+ * (Aïna) voice; Kokoro is English-only and ignores the voice id (uses its own
+ * default). Kokoro doesn't stream, so on the streaming path the whole clip is
+ * synthesised and delivered as a single chunk.
  */
 
 import { gradiumEngine } from "./gradiumEngine";
-import { pocketEngine } from "./pocketEngine";
+import { kokoroEngine } from "./kokoroEngine";
 import { GradiumError } from "./gradiumRest";
 import type {
   StreamCallbacks,
@@ -25,16 +25,9 @@ import type {
   TTSEngine,
 } from "./types";
 
-/** Pocket has its own built-in voices; Gradium voice uids won't resolve there. */
-const POCKET_VOICE = process.env.NEXT_PUBLIC_TTS_VOICE || "fantine";
-
-/** Sticky once Gradium is exhausted — route everything to Pocket for the session. */
-let pocketOnly = false;
+/** Sticky once Gradium is exhausted — route everything to Kokoro for the session. */
+let fallbackActive = false;
 let creditsChecked = false;
-
-function pocketReq(req: SynthRequest): SynthRequest {
-  return { ...req, voiceId: POCKET_VOICE };
-}
 
 /** True when a Gradium failure looks like exhausted credits / quota. */
 function isCreditsGone(err: unknown): boolean {
@@ -44,48 +37,72 @@ function isCreditsGone(err: unknown): boolean {
   return /credit|quota|insufficient|balance|payment|out of/.test(msg);
 }
 
-/** One-shot proactive check: if Gradium is already at zero, pre-switch to Pocket. */
+/** One-shot proactive check: if Gradium is already at zero, pre-switch to Kokoro. */
 async function checkCredits(): Promise<void> {
-  if (creditsChecked || pocketOnly) return;
+  if (creditsChecked || fallbackActive) return;
   creditsChecked = true;
   try {
     const res = await fetch("/api/gradium/credits");
     if (!res.ok) return;
     const data: { remaining?: unknown } = await res.json();
     if (typeof data.remaining === "number" && data.remaining <= 0) {
-      pocketOnly = true;
+      fallbackActive = true;
     }
   } catch {
     // Network hiccup — the reactive path below still covers exhaustion.
   }
 }
 
+/** Kokoro has no streaming — synthesise the whole clip, deliver as one chunk. */
+function kokoroAsStream(req: SynthRequest, cb: StreamCallbacks): StreamHandle {
+  let cancelled = false;
+  const started = performance.now();
+  kokoroEngine
+    .synthesize(req)
+    .then((full) => {
+      if (cancelled) return;
+      cb.onFirstAudio?.(performance.now() - started);
+      cb.onChunk?.(full.audio, full.sampleRate);
+      cb.onDone?.(full, performance.now() - started);
+    })
+    .catch((err) => {
+      if (cancelled) return;
+      cb.onError?.(err instanceof Error ? err : new Error(String(err)));
+    });
+  return {
+    cancel() {
+      cancelled = true;
+    },
+  };
+}
+
 export const fallbackEngine: TTSEngine = {
   // Masquerade as gradium so the page selects the Gradium (Aïna) voice.
   id: "gradium",
-  label: "Gradium → Pocket",
+  label: "Gradium → Kokoro",
   supportsStreaming: true,
 
   async ensureReady(): Promise<void> {
     await checkCredits();
-    await (pocketOnly ? pocketEngine : gradiumEngine).ensureReady();
+    // If already falling back, warm Kokoro so the model download starts early.
+    await (fallbackActive ? kokoroEngine : gradiumEngine).ensureReady();
   },
 
   async synthesize(req: SynthRequest): Promise<SynthResult> {
-    if (!pocketOnly) {
+    if (!fallbackActive) {
       try {
         return await gradiumEngine.synthesize(req);
       } catch (err) {
-        if (isCreditsGone(err)) pocketOnly = true;
-        console.warn("[tts] Gradium failed, falling back to Pocket:", err);
-        // fall through to Pocket for this call
+        if (isCreditsGone(err)) fallbackActive = true;
+        console.warn("[tts] Gradium failed, falling back to Kokoro:", err);
+        // fall through to Kokoro for this call
       }
     }
-    return pocketEngine.synthesize(pocketReq(req));
+    return kokoroEngine.synthesize(req);
   },
 
   stream(req: SynthRequest, cb: StreamCallbacks): StreamHandle {
-    if (pocketOnly) return pocketEngine.stream!(pocketReq(req), cb);
+    if (fallbackActive) return kokoroAsStream(req, cb);
 
     let active: StreamHandle | null = null;
     let gotAudio = false;
@@ -103,13 +120,13 @@ export const fallbackEngine: TTSEngine = {
       },
       onDone: cb.onDone,
       onError: (err) => {
-        if (isCreditsGone(err)) pocketOnly = true;
-        // Only retry on Pocket if Gradium failed before emitting any audio
+        if (isCreditsGone(err)) fallbackActive = true;
+        // Only retry on Kokoro if Gradium failed before emitting any audio
         // (credit rejections fail up front) — never mid-stream.
         if (!gotAudio && !switched && !cancelled) {
           switched = true;
-          console.warn("[tts] Gradium stream failed, falling back to Pocket:", err);
-          active = pocketEngine.stream!(pocketReq(req), cb);
+          console.warn("[tts] Gradium stream failed, falling back to Kokoro:", err);
+          active = kokoroAsStream(req, cb);
         } else {
           cb.onError?.(err);
         }

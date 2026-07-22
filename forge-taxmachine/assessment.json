@@ -1,0 +1,324 @@
+{
+  "targetName": "TaxMachine",
+  "sourceImage": "/Users/ainafahy/Documents/ainafahy/soundscribe/forge-taxmachine/reference/taxmachine_ref.png",
+  "preSpecAssessment": {
+    "objectClass": {
+      "primaryType": "vintage electromechanical desktop device (manual typewriter + fax transceiver hybrid)",
+      "primaryDomain": "object",
+      "formLanguage": [
+        "rounded-rectangular chassis",
+        "cylindrical platen",
+        "radial control knobs",
+        "grid of round keycaps",
+        "recessed control panel"
+      ],
+      "structureKind": [
+        "rigid molded plastic housing",
+        "chrome trim + hardware",
+        "mechanical carriage assembly",
+        "keyboard matrix",
+        "flexible paper sheets"
+      ],
+      "motionPotential": [
+        "platen knobs rotate",
+        "carriage-return lever swings",
+        "keys depress",
+        "paper feeds through platen"
+      ],
+      "materialFamilies": [
+        "cream/beige matte plastic",
+        "polished chrome/steel",
+        "dark rubber platen",
+        "printed white paper",
+        "backlit LCD glass",
+        "red/black cloth ribbon"
+      ],
+      "notes": "3/4 hero view from front-left, slightly elevated, on a seamless warm-grey studio sweep with soft key light and gentle contact shadow. Logo reads ROYAL / TELESCRIBE. Front panel LCD shows 'SENDING: PAGE 1/3 TO: +1-212-555-0199'. Button clusters FAX(SEND/RECEIVE/DIAL) and (POWER/STATUS, STATUS/CONFIRM, REBIAL/MODE)."
+    },
+    "complexity": {
+      "tier": "complex",
+      "scores": {
+        "silhouetteComplexity": 7,
+        "componentCount": 8,
+        "hierarchyDepth": 6,
+        "repetitionDensity": 8,
+        "materialLayerCount": 6,
+        "localDetailDensity": 8,
+        "occlusionRisk": 6,
+        "actionReadinessNeed": 5
+      },
+      "estimatedCounts": {
+        "macroComponents": 4,
+        "mesoComponents": 14,
+        "microFeatureGroups": 7,
+        "materialLayers": 6,
+        "repetitionSystems": 2
+      },
+      "reasoning": [
+        "Grid of ~45 round keycaps is the dominant repetition system (instanced).",
+        "Carriage assembly (platen, two knobs, paper bail, return lever, type basket + ribbon) is a deep sub-hierarchy.",
+        "Recessed front control panel adds an LCD + two 3-button clusters (second repetition system).",
+        "Six distinct materials (cream plastic, chrome, dark rubber, paper, LCD glass, ribbon).",
+        "Two curling printed paper sheets (top feed + bottom output) drive silhouette beyond the box."
+      ]
+    },
+    "specDepthDecision": {
+      "requiredDepth": "complex",
+      "minimumComponentLevels": [
+        "macro",
+        "meso",
+        "micro"
+      ],
+      "needsRepetitionSystems": true,
+      "needsMaterialLocalOverrides": true,
+      "needsMultipleReviewViews": true,
+      "needsActionReadyHierarchy": true,
+      "rationale": "Complex electromechanical object: deep carriage hierarchy, two instanced grids (keys, panel buttons), 6 materials, multiple review views (hero 3/4, front, top, left) needed."
+    },
+    "unknownsToResolveBeforeImplementation": [
+      "Rear/underside geometry is unseen in a single 3/4 view \u2014 approximate as a closed rounded box.",
+      "Exact key legend glyphs are partly illegible/AI-garbled \u2014 use a plausible QWERTY layout.",
+      "Internal type-bar mechanism is only partly visible through the top opening \u2014 model as a suggestive basket + ribbon, not full linkage."
+    ],
+    "detailInventory": {
+      "scanMethod": "component-zones",
+      "targetMinDetails": 10,
+      "note": "Each detail maps to a component.localFeatures or material.localOverrides entry in the spec.",
+      "details": [
+        {
+          "id": "chrome-trim-strip",
+          "zone": "body lower edge",
+          "desc": "polished chrome strip wrapping the lower chassis edge",
+          "maps": "material:chrome + component:body-trim"
+        },
+        {
+          "id": "ball-feet",
+          "zone": "corners underside",
+          "desc": "4 chrome spherical/domed feet",
+          "maps": "component:feet (instanced x4), material:chrome"
+        },
+        {
+          "id": "platen-knobs",
+          "zone": "carriage left+right ends",
+          "desc": "two cream discs with concentric grip grooves",
+          "maps": "component:platen-knob x2, localFeatures:concentric-grooves"
+        },
+        {
+          "id": "platen-roller",
+          "zone": "carriage top",
+          "desc": "dark matte rubber cylinder, paper wraps it",
+          "maps": "component:platen, material:dark-rubber"
+        },
+        {
+          "id": "paper-bail",
+          "zone": "above platen",
+          "desc": "chrome bail bar with 2 small rubber rollers",
+          "maps": "component:paper-bail + rollers x2"
+        },
+        {
+          "id": "carriage-return-lever",
+          "zone": "carriage left",
+          "desc": "chrome swing lever",
+          "maps": "component:return-lever, material:chrome"
+        },
+        {
+          "id": "type-basket-ribbon",
+          "zone": "center opening",
+          "desc": "dark type-bar segment with red/black cloth ribbon",
+          "maps": "component:type-basket, material:ribbon"
+        },
+        {
+          "id": "keycap-grid",
+          "zone": "keyboard deck",
+          "desc": "~45 round cream keycaps in 4 staggered rows with dark legends",
+          "maps": "repetitionSystem:keys (instanced), material:cream + legend override"
+        },
+        {
+          "id": "space-bar",
+          "zone": "front keyboard row",
+          "desc": "wide low cream bar",
+          "maps": "component:space-bar"
+        },
+        {
+          "id": "lcd-display",
+          "zone": "control panel center",
+          "desc": "greenish-grey backlit LCD, dark segmented text 'SENDING: PAGE 1/3'",
+          "maps": "component:lcd, material:lcd-glass (emissive)"
+        },
+        {
+          "id": "fax-buttons",
+          "zone": "panel left",
+          "desc": "3 square keys SEND/RECEIVE/DIAL under 'FAX' bracket",
+          "maps": "repetitionSystem:panel-buttons"
+        },
+        {
+          "id": "mode-buttons",
+          "zone": "panel right",
+          "desc": "3 square keys POWER/STATUS, STATUS/CONFIRM, REBIAL/MODE",
+          "maps": "repetitionSystem:panel-buttons"
+        },
+        {
+          "id": "royal-logo",
+          "zone": "body top-right",
+          "desc": "'ROYAL / TELESCRIBE' printed logo",
+          "maps": "material:logo-decal override"
+        },
+        {
+          "id": "paper-sheets",
+          "zone": "top feed + bottom output",
+          "desc": "two curling white sheets with grey printed fax text",
+          "maps": "component:paper-in, paper-out, material:paper"
+        },
+        {
+          "id": "key-grime",
+          "zone": "keyboard",
+          "desc": "subtle dirt/wear smudges on some keycaps",
+          "maps": "material:cream localOverride cavity-dirt"
+        }
+      ]
+    },
+    "anatomy": {
+      "applies": false,
+      "styleHeads": 0.0,
+      "proportions": {
+        "headUnit": 0.0,
+        "torso": 0.0,
+        "legs": 0.0,
+        "shoulderWidth": 0.0,
+        "hipWidth": 0.0
+      },
+      "pose": {
+        "type": "unassessed",
+        "jointAngles": {}
+      },
+      "faceLandmarks": {
+        "eyeLine": 0.0,
+        "eyeSpacing": 0.0,
+        "noseBase": 0.0,
+        "mouthLine": 0.0,
+        "hairline": 0.0
+      },
+      "features": [],
+      "confidence": 0.0,
+      "note": "Only meaningful when objectClass.primaryDomain is character or hybrid. Set applies=true and fill from forge/stage1_intake/extract_landmarks.py. See grimoire/character/reconstruction.md and grimoire/character/likeness_maximization.md."
+    },
+    "sourceImage": "/Users/ainafahy/Documents/ainafahy/soundscribe/forge-taxmachine/reference/taxmachine_ref.png"
+  },
+  "qualityContract": {
+    "qualityBar": "complex",
+    "definitionOfDone": [
+      "The rendered model matches the reference silhouette, primary proportions, visible component hierarchy, material response, and most recognizable local features for the selected fidelity tier."
+    ],
+    "minimumSpecDepth": {
+      "macroComponents": 3,
+      "mesoComponents": 8,
+      "microFeatureGroups": 5,
+      "materialLayers": 3,
+      "repetitionSystems": 1,
+      "reviewViewpoints": 4
+    },
+    "featureGroups": [
+      {
+        "id": "overall-silhouette",
+        "name": "Overall silhouette and proportions",
+        "required": true,
+        "qualityCriteria": [
+          "Bounding shape, dominant curves, negative spaces, and scale relationships are explicitly described."
+        ],
+        "evidenceRefs": [
+          "full-object"
+        ],
+        "failureModes": [
+          "model reads as a generic placeholder instead of the reference object",
+          "major proportions are guessed without evidence"
+        ]
+      },
+      {
+        "id": "primary-structure",
+        "name": "Primary structure and hierarchy",
+        "required": true,
+        "qualityCriteria": [
+          "Major parts, joints, seams, contact points, and parent-child relationships are named before code generation."
+        ],
+        "evidenceRefs": [
+          "full-object"
+        ],
+        "failureModes": [
+          "large visible parts are merged into one mesh",
+          "component hierarchy is too shallow for the observed complexity"
+        ]
+      },
+      {
+        "id": "attachment-joint-correctness",
+        "name": "Attachment and joint correctness",
+        "required": true,
+        "qualityCriteria": [
+          "Every visible child appendage, branch, limb, handle, connector, tube, cable, horn, wing, leg, or hinged part has an attachment contract with parent socket, localStart/localEnd, contact type, embed/overlap, and gap tolerance."
+        ],
+        "evidenceRefs": [
+          "full-object"
+        ],
+        "failureModes": [
+          "child part root floats away from the parent",
+          "branch/limb/tube is centered in space instead of pivoting from its root",
+          "parent-child transform mixes world and local coordinates"
+        ]
+      },
+      {
+        "id": "surface-material-response",
+        "name": "Surface material response",
+        "required": true,
+        "qualityCriteria": [
+          "Albedo zones, roughness, normal/bump/displacement intent, cavity dirt, edge wear, and local overrides are specified where visible.",
+          "Important materials define independent albedo, roughness, height/normal, and AO responses instead of reusing one texture for unrelated PBR channels.",
+          "Surface response is decomposed into macro, meso, and micro frequency bands with scale and amplitude tied to object scale."
+        ],
+        "evidenceRefs": [
+          "full-object"
+        ],
+        "failureModes": [
+          "surface looks like flat plastic",
+          "local material variation is missing or not tied to image evidence"
+        ]
+      },
+      {
+        "id": "reference-lookdev",
+        "name": "Reference color, material, and lighting response",
+        "required": true,
+        "qualityCriteria": [
+          "Material-pass names the reference-derived albedo palette, roughness variation, tactile normal/bump/displacement response, and local masks.",
+          "When a source image is available, run reference PBR extraction and require confidence >= 0.7 before treating maps as implementation-ready.",
+          "Lighting-pass names key/fill/rim or environment light, exposure, tone mapping, background, and contact shadow behavior.",
+          "Neutral, grazing-angle, and reference-matched renders prove that surface relief survives relighting and is not painted into albedo."
+        ],
+        "evidenceRefs": [
+          "full-object"
+        ],
+        "failureModes": [
+          "model has acceptable shape but reads as flat shaded or plastic",
+          "colors are a generic average instead of reference-observed local color zones",
+          "lighting is evenly ambient and cannot reproduce the source value range"
+        ]
+      }
+    ],
+    "visualDeltaChecks": [
+      "silhouette and negative-space delta",
+      "component hierarchy depth delta",
+      "repetition density and distribution delta",
+      "material albedo/roughness/normal response delta",
+      "local feature placement and scale delta"
+    ],
+    "antiShallowSpecRules": [
+      "Do not proceed to code if qualityContract.qualityBar is unassessed.",
+      "Do not proceed to code if the spec only contains a root component for a moderate or complex object.",
+      "Do not proceed to code if required featureGroups are not represented by componentTree, materials, or repetitionSystems.",
+      "Do not proceed to code if visible local features are described only in prose and not attached to components/materials/evidenceRefs.",
+      "Do not proceed past structural-pass if attached child parts lack attachment.parentSocket, localStart, localEnd, embedDepth/overlap, and gapTolerance.",
+      "Do not pass material look-dev when albedo is reused as roughness, height, normal, or AO.",
+      "Do not pass material look-dev without macro, meso, and micro surface frequency bands for close-up materials.",
+      "Do not pass reference-fidelity material look-dev from a source image without usable referencePbr maps or an explicit documented limitation.",
+      "Do not patch a spec with extracted PBR maps when extraction confidence is below the target threshold unless the user explicitly accepts lower fidelity."
+    ]
+  },
+  "authoringInstruction": "Fill observed object class, complexity reasoning, featureGroups, visualDeltaChecks, and unknowns before generating or implementing ObjectSculptSpec."
+}

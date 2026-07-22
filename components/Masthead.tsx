@@ -8,8 +8,6 @@ export default function Masthead() {
 
   const links: { href: string; label: string }[] = [
     { href: "/", label: "home" },
-    { href: "/image", label: "image" },
-    { href: "/text", label: "text" },
   ];
 
   return (

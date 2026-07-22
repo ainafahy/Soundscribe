@@ -1,0 +1,700 @@
+/* The Machine — full-viewport 3D experience.
+   Page-scoped design: deeper warm-grey world, glossy blue "liquid glass"
+   pill buttons (no pink, no neumorphism here). */
+
+.stage {
+  --m-bg: #dcd6c9;
+  --m-ink: #2c2b28;
+  --m-btn-text: #16233d;
+  position: relative;
+  height: 100vh;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 8%, #e6e1d5 0%, var(--m-bg) 58%, #cfc8b8 100%);
+  color: var(--m-ink);
+}
+
+/* ---- minimal paper buttons: white, thin black outline, handwritten label ---- */
+.btn {
+  appearance: none;
+  cursor: pointer;
+  padding: 14px 30px;
+  border: 1.5px solid #111;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #111;
+  font-size: 22px;
+  line-height: 1;
+  transition: transform 140ms ease, background 140ms ease, box-shadow 140ms ease,
+    opacity 140ms ease;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(20, 18, 14, 0.14);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+  background: #f1eee6;
+}
+.btn:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.btnGhost {
+  composes: btn;
+  background: transparent;
+  border-color: rgba(17, 17, 17, 0.55);
+}
+.btnGhost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.6);
+}
+.btnWide {
+  composes: btn;
+  width: 100%;
+}
+
+/* ---- loading screen ---- */
+.loader {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: inherit;
+  transition: opacity 700ms ease;
+}
+.loader.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.loaderWord {
+  position: relative;
+  font-size: clamp(64px, 16.5vw, 260px);
+  line-height: 0.9;
+  color: #111;
+  white-space: nowrap;
+  transform: translateY(-7vh);
+  user-select: none;
+}
+.loaderWord span {
+  opacity: 0;
+  animation: inkIn 420ms ease forwards;
+}
+@keyframes inkIn {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+/* ---- header (appears after entering the experience) ---- */
+.header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 26px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--m-bg) 88%, white) 0%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition: opacity 450ms ease, transform 450ms ease;
+}
+.header.headerShown {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.headerLogo {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font-size: 30px;
+  line-height: 1;
+  color: #141210;
+  user-select: none;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+.headerLogo:hover {
+  opacity: 0.6;
+}
+.headerActions {
+  display: flex;
+  gap: 10px;
+}
+.headerBtn {
+  appearance: none;
+  cursor: pointer;
+  border: 1.5px solid rgba(20, 18, 14, 0.5);
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--m-ink);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 14px;
+  line-height: 1;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
+}
+.headerBtn:hover {
+  background: #fff;
+  border-color: #141210;
+  transform: translateY(-1px);
+}
+
+/* ---- About side panel ---- */
+.aboutBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: rgba(20, 18, 14, 0.28);
+  /* NOTE: backdrop-filter is applied INLINE in page.tsx — this project's CSS
+     pipeline strips backdrop-filter from CSS-module output. */
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 350ms ease;
+}
+.aboutBackdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.aboutPanel {
+  position: fixed;
+  top: 50%;
+  right: 28px;
+  z-index: 10;
+  max-height: 88vh;
+  width: min(520px, calc(100vw - 48px));
+  border-radius: 26px;
+  /* diagonal glass sheen layered over a translucent tint; the low alpha lets
+     the second blur pass (over the already-blurred backdrop) read as frost */
+  background:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.35),
+      rgba(255, 255, 255, 0.06) 42%,
+      rgba(255, 255, 255, 0) 72%
+    ),
+    rgba(243, 239, 229, 0.5);
+  /* backdrop-filter applied INLINE in page.tsx (stripped from module CSS here) */
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow:
+    0 30px 80px rgba(20, 18, 14, 0.3),
+    0 2px 10px rgba(20, 18, 14, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  padding: 60px 44px 44px;
+  overflow-y: auto;
+  opacity: 0;
+  transform: translate(24px, -50%) scale(0.98);
+  transform-origin: right center;
+  pointer-events: none;
+  transition: transform 380ms cubic-bezier(0.22, 0.61, 0.36, 1), opacity 300ms ease;
+  color: var(--m-ink);
+  font-size: 15px;
+  line-height: 1.62;
+}
+.aboutPanel.open {
+  opacity: 1;
+  transform: translate(0, -50%) scale(1);
+  pointer-events: auto;
+}
+.aboutPanel p {
+  margin: 0 0 16px;
+  color: #4a453a;
+}
+.aboutPanel a {
+  color: var(--m-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.aboutClose {
+  position: absolute;
+  top: 20px;
+  right: 22px;
+  appearance: none;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 30px;
+  line-height: 1;
+  color: #6f6a5c;
+}
+.aboutClose:hover {
+  color: #141210;
+}
+.aboutTitle {
+  font-size: 46px;
+  line-height: 1;
+  margin: 0 0 6px;
+  color: #141210;
+}
+.aboutLede {
+  font-size: 17px;
+  color: #2c2b28 !important;
+  margin-bottom: 22px !important;
+}
+.aboutH3 {
+  font-size: 13px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #8a8474;
+  margin: 26px 0 8px;
+}
+.aboutLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 30px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(20, 18, 14, 0.12);
+}
+
+/* ---- landing wordmark, behind the transparent canvas ---- */
+.wordmarkLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity 700ms ease;
+}
+.wordmarkLayer.hidden {
+  opacity: 0;
+}
+.wordmark {
+  font-size: clamp(64px, 16.5vw, 260px);
+  line-height: 0.9;
+  color: #111;
+  white-space: nowrap;
+  transform: translateY(-7vh);
+  user-select: none;
+}
+.credits {
+  position: absolute;
+  bottom: 12vh;
+  max-width: 440px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--m-ink);
+  opacity: 0.85;
+}
+.credits a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---- 3D canvas ---- */
+.canvasHost {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transition: filter 650ms ease, transform 650ms ease, opacity 650ms ease;
+}
+.canvasHost.blurred {
+  filter: blur(14px) saturate(0.9);
+  transform: scale(1.03);
+}
+.canvasHost.dimmed {
+  filter: blur(8px) brightness(0.55) saturate(0.8);
+  transform: scale(1.03);
+}
+
+/* ---- overlay UI ---- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.overlay > * {
+  pointer-events: auto;
+}
+
+.scrollPill {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 10px;
+  border-radius: 999px;
+  background: #b8b1a0;
+  animation: pillNudge 2.2s ease-in-out infinite;
+  transition: opacity 400ms ease;
+}
+.scrollPill.hidden {
+  opacity: 0;
+}
+@keyframes pillNudge {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 7px); }
+}
+
+/* ---- letter card (typing) ---- */
+.letterWrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.sendBar {
+  pointer-events: auto;
+  width: min(540px, calc(100vw - 48px));
+  transition: opacity 300ms ease, transform 300ms ease;
+}
+.sendBar.swallow {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.letterCard {
+  pointer-events: auto;
+  width: min(540px, calc(100vw - 48px));
+  max-height: min(700px, calc(100vh - 96px));
+  overflow-y: auto;
+  background: #fdfcf9;
+  border-radius: 14px;
+  box-shadow: 0 24px 70px rgba(30, 28, 22, 0.34), 0 4px 14px rgba(30, 28, 22, 0.14);
+  padding: 44px 46px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--m-ink);
+  opacity: 0;
+  transform: translateY(26px) scale(0.98);
+  transition: opacity 500ms ease 250ms, transform 500ms ease 250ms;
+}
+.letterCard.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.letterCard.swallow {
+  transition: opacity 650ms cubic-bezier(0.5, 0, 0.85, 0.4),
+    transform 650ms cubic-bezier(0.5, 0, 0.85, 0.4);
+  opacity: 0;
+  transform: translateY(30vh) scale(0.12) rotate(1.5deg);
+}
+
+/* editable letter fields — look like handwriting slots, not form inputs */
+.fieldInput {
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: #6f6a5c;
+  padding: 0;
+  width: 100%;
+  border-bottom: 1px dashed transparent;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+.fieldInput:hover,
+.fieldInput:focus {
+  border-bottom-color: #cfc8b6;
+  color: var(--m-ink);
+}
+.fieldInput::placeholder {
+  color: #c4beac;
+}
+.addressBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+}
+.addressBlock .fieldInput {
+  text-align: right;
+  max-width: 260px;
+}
+.letterBody {
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  min-height: 150px;
+  margin: 10px 0;
+  padding: 0;
+}
+.letterBody::placeholder {
+  color: #c4beac;
+}
+.cardFooter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+.charCount {
+  font-size: 12px;
+  color: #b3ac99;
+  flex: 1;
+}
+
+/* ---- done bar ---- */
+.doneBar {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none !important;
+  transition: opacity 500ms ease 300ms;
+}
+.doneBar.visible {
+  opacity: 1;
+  pointer-events: auto !important;
+}
+.doneBar > * {
+  pointer-events: auto;
+}
+.doneHint {
+  color: var(--m-ink);
+  font-size: 14px;
+  padding: 0 8px;
+  opacity: 0.7;
+}
+
+/* ---- letter viewer overlay (click the ejected paper) ---- */
+.viewerWrap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: rgba(20, 18, 14, 0.45);
+  animation: fadeIn 300ms ease;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.viewerImage {
+  /* square by default; grows taller when the letter overflows, bounded to viewport */
+  max-height: 84vh;
+  max-width: min(80vw, 760px);
+  width: auto;
+  height: auto;
+  border-radius: 28px;
+  background: #f7f4ec;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5);
+  object-fit: contain;
+}
+.viewerActions {
+  display: flex;
+  gap: 12px;
+}
+
+/* ---- final letter: 3D tilt + gloss + paper grain ---- */
+.letterTilt {
+  position: relative;
+  display: inline-block;
+  border-radius: 28px;
+  transform: perspective(1400px) rotateX(0deg) rotateY(0deg);
+  transform-style: preserve-3d;
+  transition: transform 140ms ease-out;
+  will-change: transform;
+}
+.letterGrain {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.42;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+.letterGloss {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  mix-blend-mode: screen;
+}
+
+/* ---- metallic action buttons (Uiverse · FColombati) ---- */
+.metalBtn {
+  all: unset;
+  cursor: pointer;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+  position: relative;
+  border-radius: 100em;
+  font-size: 18px;
+  display: inline-flex;
+  background-color: rgba(60, 44, 30, 0.6);
+  box-shadow:
+    -0.15em -0.15em 0.15em -0.075em rgba(60, 44, 30, 0.25),
+    0.0375em 0.0375em 0.0675em 0 rgba(60, 44, 30, 0.1);
+}
+.metalBtn::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  width: calc(100% + 0.3em);
+  height: calc(100% + 0.3em);
+  top: -0.15em;
+  left: -0.15em;
+  border-radius: inherit;
+  background: linear-gradient(
+    -135deg,
+    rgba(60, 44, 30, 0.5),
+    transparent 20%,
+    transparent 100%
+  );
+  filter: blur(0.0125em);
+  opacity: 0.25;
+  mix-blend-mode: multiply;
+}
+.metalBtnOuter {
+  position: relative;
+  z-index: 1;
+  border-radius: inherit;
+  width: 100%;
+  transition: box-shadow 300ms ease;
+  will-change: box-shadow;
+  box-shadow:
+    0 0.05em 0.05em -0.01em rgba(60, 44, 30, 1),
+    0 0.01em 0.01em -0.01em rgba(60, 44, 30, 0.5),
+    0.15em 0.3em 0.1em -0.01em rgba(60, 44, 30, 0.25);
+}
+.metalBtn:hover .metalBtnOuter {
+  box-shadow:
+    0 0 0 0 rgba(60, 44, 30, 1),
+    0 0 0 0 rgba(60, 44, 30, 0.5),
+    0 0 0 0 rgba(60, 44, 30, 0.25);
+}
+.metalBtnInner {
+  position: relative;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 0.7em 1.5em;
+  display: flex;
+  justify-content: center;
+  background-image: linear-gradient(
+    135deg,
+    rgba(246, 242, 234, 1),
+    rgba(216, 208, 194, 1)
+  );
+  transition: box-shadow 300ms ease, clip-path 250ms ease,
+    background-image 250ms ease, transform 250ms ease;
+  will-change: box-shadow, clip-path, background-image, transform;
+  overflow: clip;
+  clip-path: inset(0 0 0 0 round 100em);
+  box-shadow:
+    0 0 0 0 inset rgba(60, 44, 30, 0.1),
+    -0.05em -0.05em 0.05em 0 inset rgba(60, 44, 30, 0.25),
+    0 0 0 0 inset rgba(60, 44, 30, 0.1),
+    0 0 0.05em 0.2em inset rgba(255, 255, 255, 0.25),
+    0.025em 0.05em 0.1em 0 inset rgba(255, 255, 255, 1),
+    0.12em 0.12em 0.12em inset rgba(255, 255, 255, 0.25),
+    -0.075em -0.25em 0.25em 0.1em inset rgba(60, 44, 30, 0.25);
+}
+.metalBtn:hover .metalBtnInner {
+  clip-path: inset(
+    clamp(1px, 0.0625em, 2px) clamp(1px, 0.0625em, 2px)
+      clamp(1px, 0.0625em, 2px) clamp(1px, 0.0625em, 2px) round 100em
+  );
+  box-shadow:
+    0.1em 0.15em 0.05em 0 inset rgba(60, 44, 30, 0.5),
+    -0.025em -0.03em 0.05em 0.025em inset rgba(60, 44, 30, 0.35),
+    0.25em 0.25em 0.2em 0 inset rgba(60, 44, 30, 0.35),
+    0 0 0.05em 0.5em inset rgba(255, 255, 255, 0.18),
+    0 0 0 0 inset rgba(255, 255, 255, 1),
+    0.12em 0.12em 0.12em inset rgba(255, 255, 255, 0.25),
+    -0.075em -0.12em 0.2em 0.1em inset rgba(60, 44, 30, 0.25);
+}
+.metalBtnInner span {
+  position: relative;
+  z-index: 4;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0);
+  background-image: linear-gradient(
+    135deg,
+    rgba(52, 40, 29, 1),
+    rgba(98, 80, 62, 1)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  transition: transform 250ms ease;
+  display: block;
+  will-change: transform;
+  text-shadow: rgba(60, 44, 30, 0.12) 0 0 0.1em;
+  user-select: none;
+  white-space: nowrap;
+}
+.metalBtn:hover .metalBtnInner span {
+  transform: scale(0.975);
+}
+.metalBtn:active .metalBtnInner {
+  transform: scale(0.975);
+}
+.metalBtn:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.metalBtnWide {
+  display: flex;
+  width: 100%;
+}
+.metalBtnSmall {
+  font-size: 13px;
+}
+.metalBtnSmall .metalBtnInner {
+  padding: 0.65em 1.35em;
+}
+
+/* ---- status chip (sending) ---- */
+.statusChip {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--m-ink);
+  opacity: 0.7;
+  user-select: none;
+}

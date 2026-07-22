@@ -711,13 +711,6 @@ export default function ImagePage() {
         </section>
       </div>
 
-      <div className="explore">
-        <span className="explore-label">explore more</span>
-        <a className="explore-link" href="/text">
-          Sound letter inspiration <span className="arr">→</span>
-        </a>
-      </div>
-
       <Footer />
 
       <div className={`toast${toast ? " show" : ""}`}>{toast ?? ""}</div>

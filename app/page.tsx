@@ -44,6 +44,8 @@ import {
   type MachineLetterRow,
 } from "@/lib/letterImage";
 import { canvasToPngBlob } from "@/lib/renderPng";
+import { buildLetterPayload, embedLetterPayload } from "@/lib/stego";
+import LetterDecoder from "@/components/LetterDecoder";
 import { concatFloat32 } from "@/lib/tts/pcm";
 import { ttsEngine, type SynthRequest, type SynthResult } from "@/lib/tts";
 import { getCached, synthKey, synthQueue } from "@/lib/tts/fieldCache";
@@ -256,6 +258,7 @@ export default function MachinePage() {
   const [pngUrl, setPngUrl] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [decoderOpen, setDecoderOpen] = useState(false);
   const [statusLine, setStatusLine] = useState("");
 
   const machineRef = useRef<TaxMachineControls | null>(null);
@@ -695,7 +698,6 @@ export default function MachinePage() {
       setSwallowing(false);
       flyTo("output");
       machine.lcd.setLines("SENDING…", "SOUNDSCRIBE");
-      setStatusLine("TRANSMITTING…");
     }, 680);
 
     machine.paperOut.reset();
@@ -816,7 +818,18 @@ export default function MachinePage() {
         sampleRate: bodyResult.sampleRate,
       };
     }
-    const blob = await canvasToPngBlob(composeLetterCanvas(letterRows));
+    const letterCanvas = composeLetterCanvas(letterRows);
+    // Hide the letter's text in the paper pixels so it can be decoded later.
+    // MUST be the last draw on the canvas — anything after wipes the message.
+    try {
+      embedLetterPayload(
+        letterCanvas,
+        buildLetterPayload(fieldsRef.current, text, new Date().toISOString()),
+      );
+    } catch (err) {
+      console.warn("[stego] embed skipped:", err); // never block letter creation
+    }
+    const blob = await canvasToPngBlob(letterCanvas);
     setPngUrl((old) => {
       if (old) URL.revokeObjectURL(old);
       return URL.createObjectURL(blob);
@@ -949,6 +962,9 @@ export default function MachinePage() {
           Soundscribe
         </button>
         <div className={styles.headerActions}>
+          <MetalButton small onClick={() => setDecoderOpen(true)}>
+            Decode
+          </MetalButton>
           <MetalButton small onClick={() => setAboutOpen(true)}>
             About
           </MetalButton>
@@ -1018,6 +1034,9 @@ export default function MachinePage() {
           <a href={PORTFOLIO_URL} target="_blank" rel="noreferrer">About the author</a>
         </div>
       </aside>
+
+      {/* Decoder overlay — upload a sound letter, reveal its hidden message */}
+      <LetterDecoder open={decoderOpen} onClose={() => setDecoderOpen(false)} />
 
       <div
         ref={mountRef}

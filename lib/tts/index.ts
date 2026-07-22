@@ -5,9 +5,13 @@
  * - production default: "gradium"
  * Callers depend on the abstraction (audio as Float32Array + sample rate)
  * rather than the provider.
+ *
+ * "gradium" resolves to the Gradium → Pocket fallback engine: it uses the paid
+ * Gradium voice until credits run out, then automatically switches to the free
+ * Kyutai Pocket TTS server for the rest of the session.
  */
 
-import { gradiumEngine } from "./gradiumEngine";
+import { fallbackEngine } from "./fallbackEngine";
 import { mockEngine } from "./mockEngine";
 import { pocketEngine } from "./pocketEngine";
 import type { EngineId, TTSEngine } from "./types";
@@ -22,7 +26,8 @@ function resolveEngineId(): EngineId {
 function engineFor(id: EngineId): TTSEngine {
   switch (id) {
     case "gradium":
-      return gradiumEngine;
+      // Gradium primary + automatic Pocket fallback when credits are exhausted.
+      return fallbackEngine;
     case "mock":
       return mockEngine;
     case "pocket":

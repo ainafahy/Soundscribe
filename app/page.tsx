@@ -369,7 +369,7 @@ export default function MachinePage() {
     scene.add(model);
     const machine = getTaxMachineControls(model);
     machineRef.current = machine;
-    machine.lcd.setLines("TELESCRIBE", "READY");
+    machine.lcd.setLines("SOUNDSCRIBE", "READY");
     machine.paperOut.setProgress(0);
     machine.paperOut.reset();
     machine.paperIn.setFields(fieldsRef.current);
@@ -668,7 +668,7 @@ export default function MachinePage() {
       setPhaseBoth("sending");
       setSwallowing(false);
       flyTo("output");
-      machine.lcd.setLines("SENDING…", "TELESCRIBE v1");
+      machine.lcd.setLines("SENDING…", "SOUNDSCRIBE");
       setStatusLine("TRANSMITTING…");
     }, 680);
 
@@ -881,7 +881,7 @@ export default function MachinePage() {
 
     const machine = machineRef.current;
     machine?.spaceBar.setLabel(null);
-    machine?.lcd.setLines("TELESCRIBE", "READY");
+    machine?.lcd.setLines("SOUNDSCRIBE", "READY");
     machine?.paperOut.reset();
     machine?.paperOut.setProgress(0);
 

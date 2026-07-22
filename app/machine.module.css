@@ -563,10 +563,10 @@
   border-radius: 100em;
   font-size: 18px;
   display: inline-flex;
-  background-color: rgba(0, 0, 0, 0.75);
+  background-color: rgba(60, 44, 30, 0.6);
   box-shadow:
-    -0.15em -0.15em 0.15em -0.075em rgba(5, 5, 5, 0.25),
-    0.0375em 0.0375em 0.0675em 0 rgba(5, 5, 5, 0.1);
+    -0.15em -0.15em 0.15em -0.075em rgba(60, 44, 30, 0.25),
+    0.0375em 0.0375em 0.0675em 0 rgba(60, 44, 30, 0.1);
 }
 .metalBtn::after {
   content: "";
@@ -579,7 +579,7 @@
   border-radius: inherit;
   background: linear-gradient(
     -135deg,
-    rgba(5, 5, 5, 0.5),
+    rgba(60, 44, 30, 0.5),
     transparent 20%,
     transparent 100%
   );
@@ -595,15 +595,15 @@
   transition: box-shadow 300ms ease;
   will-change: box-shadow;
   box-shadow:
-    0 0.05em 0.05em -0.01em rgba(5, 5, 5, 1),
-    0 0.01em 0.01em -0.01em rgba(5, 5, 5, 0.5),
-    0.15em 0.3em 0.1em -0.01em rgba(5, 5, 5, 0.25);
+    0 0.05em 0.05em -0.01em rgba(60, 44, 30, 1),
+    0 0.01em 0.01em -0.01em rgba(60, 44, 30, 0.5),
+    0.15em 0.3em 0.1em -0.01em rgba(60, 44, 30, 0.25);
 }
 .metalBtn:hover .metalBtnOuter {
   box-shadow:
-    0 0 0 0 rgba(5, 5, 5, 1),
-    0 0 0 0 rgba(5, 5, 5, 0.5),
-    0 0 0 0 rgba(5, 5, 5, 0.25);
+    0 0 0 0 rgba(60, 44, 30, 1),
+    0 0 0 0 rgba(60, 44, 30, 0.5),
+    0 0 0 0 rgba(60, 44, 30, 0.25);
 }
 .metalBtnInner {
   position: relative;
@@ -614,8 +614,8 @@
   justify-content: center;
   background-image: linear-gradient(
     135deg,
-    rgba(230, 230, 230, 1),
-    rgba(180, 180, 180, 1)
+    rgba(246, 242, 234, 1),
+    rgba(216, 208, 194, 1)
   );
   transition: box-shadow 300ms ease, clip-path 250ms ease,
     background-image 250ms ease, transform 250ms ease;
@@ -623,13 +623,13 @@
   overflow: clip;
   clip-path: inset(0 0 0 0 round 100em);
   box-shadow:
-    0 0 0 0 inset rgba(5, 5, 5, 0.1),
-    -0.05em -0.05em 0.05em 0 inset rgba(5, 5, 5, 0.25),
-    0 0 0 0 inset rgba(5, 5, 5, 0.1),
+    0 0 0 0 inset rgba(60, 44, 30, 0.1),
+    -0.05em -0.05em 0.05em 0 inset rgba(60, 44, 30, 0.25),
+    0 0 0 0 inset rgba(60, 44, 30, 0.1),
     0 0 0.05em 0.2em inset rgba(255, 255, 255, 0.25),
     0.025em 0.05em 0.1em 0 inset rgba(255, 255, 255, 1),
     0.12em 0.12em 0.12em inset rgba(255, 255, 255, 0.25),
-    -0.075em -0.25em 0.25em 0.1em inset rgba(5, 5, 5, 0.25);
+    -0.075em -0.25em 0.25em 0.1em inset rgba(60, 44, 30, 0.25);
 }
 .metalBtn:hover .metalBtnInner {
   clip-path: inset(
@@ -637,13 +637,13 @@
       clamp(1px, 0.0625em, 2px) clamp(1px, 0.0625em, 2px) round 100em
   );
   box-shadow:
-    0.1em 0.15em 0.05em 0 inset rgba(5, 5, 5, 0.75),
-    -0.025em -0.03em 0.05em 0.025em inset rgba(5, 5, 5, 0.5),
-    0.25em 0.25em 0.2em 0 inset rgba(5, 5, 5, 0.5),
-    0 0 0.05em 0.5em inset rgba(255, 255, 255, 0.15),
+    0.1em 0.15em 0.05em 0 inset rgba(60, 44, 30, 0.5),
+    -0.025em -0.03em 0.05em 0.025em inset rgba(60, 44, 30, 0.35),
+    0.25em 0.25em 0.2em 0 inset rgba(60, 44, 30, 0.35),
+    0 0 0.05em 0.5em inset rgba(255, 255, 255, 0.18),
     0 0 0 0 inset rgba(255, 255, 255, 1),
     0.12em 0.12em 0.12em inset rgba(255, 255, 255, 0.25),
-    -0.075em -0.12em 0.2em 0.1em inset rgba(5, 5, 5, 0.25);
+    -0.075em -0.12em 0.2em 0.1em inset rgba(60, 44, 30, 0.25);
 }
 .metalBtnInner span {
   position: relative;
@@ -653,15 +653,15 @@
   color: rgba(0, 0, 0, 0);
   background-image: linear-gradient(
     135deg,
-    rgba(25, 25, 25, 1),
-    rgba(75, 75, 75, 1)
+    rgba(52, 40, 29, 1),
+    rgba(98, 80, 62, 1)
   );
   -webkit-background-clip: text;
   background-clip: text;
   transition: transform 250ms ease;
   display: block;
   will-change: transform;
-  text-shadow: rgba(0, 0, 0, 0.1) 0 0 0.1em;
+  text-shadow: rgba(60, 44, 30, 0.12) 0 0 0.1em;
   user-select: none;
   white-space: nowrap;
 }

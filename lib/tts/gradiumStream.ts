@@ -13,7 +13,7 @@
  * "ready") to the first audible chunk — matching Gradium's "<300 ms" claim.
  */
 
-import { GradiumError } from "./gradiumRest";
+import { GradiumError, gradiumSynthesizeRest } from "./gradiumRest";
 import { base64PcmToFloat32, concatFloat32 } from "./pcm";
 import type { Lang, StreamCallbacks, StreamHandle, SynthResult } from "./types";
 
@@ -25,11 +25,55 @@ export interface GradiumStreamRequest {
   language: Lang;
 }
 
+/**
+ * Sticky once the token-authed WebSocket proves unusable this session — Gradium
+ * currently rejects freshly-minted tokens ("Invalid or expired token", 1008)
+ * even though the same key works over REST. When set, we skip the socket and go
+ * straight to the REST path. Reset per page load, so it self-heals if Gradium
+ * fixes the socket.
+ */
+let wsBroken = false;
+
+/**
+ * Deliver a one-shot Gradium REST synthesis as a single-chunk "stream", so a
+ * caller expecting the streaming interface gets the real Gradium voice without
+ * the WebSocket. Uses the same server-side key via the `/api/gradium/tts`
+ * proxy — no token, no socket. Only if REST itself fails does `onError` fire
+ * (which lets the caller fall back to Kokoro as a last resort).
+ */
+function restAsStream(
+  req: GradiumStreamRequest,
+  cb: StreamCallbacks,
+): StreamHandle {
+  let cancelled = false;
+  const started = performance.now();
+  gradiumSynthesizeRest(req)
+    .then((full) => {
+      if (cancelled) return;
+      cb.onFirstAudio?.(performance.now() - started);
+      cb.onChunk?.(full.audio, full.sampleRate);
+      cb.onDone?.(full, performance.now() - started);
+    })
+    .catch((err) => {
+      if (cancelled) return;
+      cb.onError?.(err instanceof Error ? err : new Error(String(err)));
+    });
+  return {
+    cancel() {
+      cancelled = true;
+    },
+  };
+}
+
 export function gradiumStream(
   req: GradiumStreamRequest,
   cb: StreamCallbacks,
 ): StreamHandle {
+  // The socket has already failed this session — don't waste a round trip on it.
+  if (wsBroken) return restAsStream(req, cb);
+
   let ws: WebSocket | null = null;
+  let delegate: StreamHandle | null = null;
   let cancelled = false;
   let settled = false;
   const chunks: Float32Array[] = [];
@@ -46,6 +90,23 @@ export function gradiumStream(
     } catch {
       /* ignore */
     }
+  };
+
+  // The socket failed before any audio flowed — hand off to the REST path,
+  // which needs neither token nor socket, so the caller still hears the real
+  // Gradium voice. Marks the socket broken for the rest of the session. Once
+  // audio has started we can't cleanly restart, so those cases stay `fail`.
+  const degradeToRest = (reason: unknown) => {
+    if (settled || cancelled) return;
+    settled = true; // stop the WS handlers from also firing
+    wsBroken = true;
+    console.warn("[tts] Gradium WS unusable, using REST fallback:", reason);
+    try {
+      ws?.close();
+    } catch {
+      /* ignore */
+    }
+    delegate = restAsStream(req, cb);
   };
 
   (async () => {
@@ -73,11 +134,8 @@ export function gradiumStream(
       }
       token = (await res.json()).token;
     } catch (err) {
-      fail(
-        err instanceof GradiumError
-          ? err
-          : new GradiumError("Couldn’t reach the token endpoint", "network", 0),
-      );
+      // No token → the socket is a non-starter; REST doesn't need one.
+      degradeToRest(err);
       return;
     }
     if (cancelled) return;
@@ -137,22 +195,31 @@ export function gradiumStream(
           break;
         }
         case "error": {
-          fail(
-            new GradiumError(
-              (msg.message as string) || "Streaming error",
-              "ws_error",
-              (msg.code as number) || 0,
-            ),
+          const err = new GradiumError(
+            (msg.message as string) || "Streaming error",
+            "ws_error",
+            (msg.code as number) || 0,
           );
+          // Auth/token rejection (or any pre-audio error) → REST fallback.
+          if (!firstAudioFired) degradeToRest(err);
+          else fail(err);
           break;
         }
       }
     };
 
-    ws.onerror = () => fail(new GradiumError("WebSocket error", "ws_error", 0));
+    ws.onerror = () => {
+      const err = new GradiumError("WebSocket error", "ws_error", 0);
+      if (!firstAudioFired) degradeToRest(err);
+      else fail(err);
+    };
 
     ws.onclose = (ev) => {
-      if (!settled && !cancelled) {
+      if (settled || cancelled) return;
+      // Closed before completion. Pre-audio → REST fallback; mid-stream → fail.
+      if (!firstAudioFired) {
+        degradeToRest(`WebSocket closed before completion (${ev.code})`);
+      } else {
         fail(
           new GradiumError(
             `WebSocket closed before completion (${ev.code})`,
@@ -173,6 +240,7 @@ export function gradiumStream(
       } catch {
         /* ignore */
       }
+      delegate?.cancel();
     },
   };
 }

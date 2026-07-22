@@ -499,7 +499,7 @@
   align-items: center;
   justify-content: center;
   gap: 18px;
-  background: rgba(20, 18, 14, 0.45);
+  background: rgba(18, 16, 12, 0.62);
   animation: fadeIn 300ms ease;
 }
 @keyframes fadeIn {

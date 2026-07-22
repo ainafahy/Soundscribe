@@ -627,9 +627,10 @@ export default function MachinePage() {
     }deg)`;
     const gloss = glossRef.current;
     if (gloss) {
-      gloss.style.background = `radial-gradient(160px 160px at ${px * 100}% ${
+      // a wide, soft ellipse — reads as light reflecting off the sheet, not a cursor dot
+      gloss.style.background = `radial-gradient(680px 480px at ${px * 100}% ${
         py * 100
-      }%, rgba(255,255,255,0.55), rgba(255,255,255,0.14) 35%, transparent 66%)`;
+      }%, rgba(255,255,255,0.38), rgba(255,255,255,0.12) 42%, transparent 78%)`;
       gloss.style.opacity = "1";
     }
   }, []);
@@ -913,7 +914,7 @@ export default function MachinePage() {
       </div>
 
       {/* header — appears once the user has entered the experience */}
-      <header className={`${styles.header} ${!landing && ready ? styles.headerShown : ""}`}>
+      <header className={`${styles.header} ${!landing && ready && !viewing ? styles.headerShown : ""}`}>
         <button
           type="button"
           className={`${styles.headerLogo} ${syneTactile.className}`}

@@ -11,7 +11,7 @@ import { canvasToPngBlob } from "./renderPng";
 export const LETTER = {
   size: 2000,
   padTop: 300,
-  padSide: 260,
+  padSide: 170,
   padBottom: 260,
   lineH: 116, // per-row vertical step
   rowH: 88, // waveform row canvas height

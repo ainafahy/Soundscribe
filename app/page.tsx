@@ -45,6 +45,7 @@ import {
 } from "@/lib/letterImage";
 import { canvasToPngBlob } from "@/lib/renderPng";
 import { buildLetterPayload, embedLetterPayload } from "@/lib/stego";
+import { embedLetterWatermark } from "@/lib/watermark";
 import LetterDecoder from "@/components/LetterDecoder";
 import { concatFloat32 } from "@/lib/tts/pcm";
 import { ttsEngine, type SynthRequest, type SynthResult } from "@/lib/tts";
@@ -820,12 +821,13 @@ export default function MachinePage() {
     }
     const letterCanvas = composeLetterCanvas(letterRows);
     // Hide the letter's text in the paper pixels so it can be decoded later.
-    // MUST be the last draw on the canvas — anything after wipes the message.
+    // Two channels: a JPEG/resize-tolerant watermark (survives WhatsApp-style
+    // recompression) first, then the exact LSB copy — which MUST be the last
+    // draw on the canvas; anything after wipes it.
     try {
-      embedLetterPayload(
-        letterCanvas,
-        buildLetterPayload(fieldsRef.current, text, new Date().toISOString()),
-      );
+      const hidden = buildLetterPayload(fieldsRef.current, text, new Date().toISOString());
+      await embedLetterWatermark(letterCanvas, hidden);
+      embedLetterPayload(letterCanvas, hidden);
     } catch (err) {
       console.warn("[stego] embed skipped:", err); // never block letter creation
     }

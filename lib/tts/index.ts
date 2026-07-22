@@ -12,13 +12,16 @@
  */
 
 import { fallbackEngine } from "./fallbackEngine";
+import { kokoroEngine } from "./kokoroEngine";
 import { mockEngine } from "./mockEngine";
 import { pocketEngine } from "./pocketEngine";
 import type { EngineId, TTSEngine } from "./types";
 
 function resolveEngineId(): EngineId {
   const raw = process.env.NEXT_PUBLIC_TTS_ENGINE?.toLowerCase();
-  if (raw === "gradium" || raw === "pocket" || raw === "mock") return raw;
+  if (raw === "gradium" || raw === "pocket" || raw === "mock" || raw === "kokoro") {
+    return raw;
+  }
   // Safest defaults: never call the paid API unless explicitly selected in dev.
   return process.env.NODE_ENV === "production" ? "gradium" : "mock";
 }
@@ -28,6 +31,8 @@ function engineFor(id: EngineId): TTSEngine {
     case "gradium":
       // Gradium primary + automatic Kokoro fallback when credits are exhausted.
       return fallbackEngine;
+    case "kokoro":
+      return kokoroEngine;
     case "mock":
       return mockEngine;
     case "pocket":
